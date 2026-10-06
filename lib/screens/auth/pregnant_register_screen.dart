@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-
 import '../../controllers/auth_controller.dart';
-
 import '../../utils/app_styles.dart';
+import '../terms_privacy_screen.dart';
 
 class PregnantRegisterScreen extends StatefulWidget {
   const PregnantRegisterScreen({super.key});
@@ -45,6 +44,8 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
 
   bool _isLoading = false;
 
+  String _passwordStrength = '';
+
   // ==========================================================================
 
   // DISPOSE
@@ -73,68 +74,82 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
   // ==========================================================================
 
   Future<void> _handleCreateAccount() async {
-    FocusScope.of(context).unfocus();
+  FocusScope.of(context).unfocus();
 
-    final bool formValid = _formKey.currentState?.validate() ?? false;
+  final bool formValid = _formKey.currentState?.validate() ?? false;
 
-    if (!formValid || _isLoading) {
+  if (!formValid || _isLoading) {
+    return;
+  }
+
+  if (!_acceptedTerms) {
+    await _showErrorDialog(
+      'Please agree to the Terms & Privacy Policy.',
+    );
+    return;
+  }
+
+  setState(() {
+    _isLoading = true;
+  });
+
+  final AuthController authController = AuthController();
+
+  try {
+    final bool success = await authController.registerPregnantWoman(
+      fullName: _fullNameController.text.trim(),
+      email: _emailController.text.trim(),
+      phoneNumber: _phoneController.text.trim(),
+      password: _passwordController.text,
+      confirmPassword: _confirmPasswordController.text,
+    );
+
+    if (!mounted) {
       return;
     }
 
-    if (!_acceptedTerms) {
-      _showMessage('Please agree to the Terms & Privacy Policy.');
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-    });
-
-    final AuthController authController = AuthController();
-
-    try {
-      final bool success = await authController.registerPregnantWoman(
-        fullName: _fullNameController.text,
-        email: _emailController.text,
-        phoneNumber: _phoneController.text,
-        password: _passwordController.text,
-        confirmPassword: _confirmPasswordController.text,
+    if (!success) {
+      await _showErrorDialog(
+        authController.errorMessage ??
+            'Unable to create account. Please try again.',
       );
+      return;
+    }
 
-      if (!mounted) {
-        return;
-      }
+    // Registration succeeded.
+    // Email confirmation is enabled in Supabase,
+    // so the user must verify the email before logging in.
+    await _showRegistrationSuccessDialog(
+      requiresEmailConfirmation: true,
+    );
 
-      if (!success) {
-        _showMessage(
-          authController.errorMessage ??
-              'Unable to create your account. Please try again.',
-        );
-        return;
-      }
+    if (!mounted) {
+      return;
+    }
 
-      final bool requiresEmailConfirmation =
-          authController.currentUser?.emailConfirmedAt == null;
+    // Return to Login only after the user presses OK.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  } catch (error, stackTrace) {
+    debugPrint('Pregnant registration error: $error');
+    debugPrintStack(stackTrace: stackTrace);
 
-      if (requiresEmailConfirmation) {
-        _showMessage(
-          'Account created successfully. Please verify your email before logging in.',
-        );
-      } else {
-        _showMessage('Account created successfully.');
-      }
+    if (!mounted) {
+      return;
+    }
 
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } finally {
-      authController.dispose();
+    await _showErrorDialog(
+      'Something went wrong while creating your account. Please try again.',
+    );
+  } finally {
+    authController.dispose();
 
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+      });
     }
   }
+}
 
   // ==========================================================================
 
@@ -160,6 +175,12 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
+  void _backToRoleSelection() {
+    FocusScope.of(context).unfocus();
+
+    Navigator.of(context).pop();
+  }
+
   // ==========================================================================
 
   // MESSAGE
@@ -172,6 +193,128 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
       ..showSnackBar(
         SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
       );
+  }
+
+  Future<void> _showRegistrationSuccessDialog({
+    required bool requiresEmailConfirmation,
+  }) async {
+    await _showStatusDialog(
+      imagePath: 'assets/images/bunny_success_message.png',
+      title: 'Success',
+      message: requiresEmailConfirmation
+          ? 'Account created!\nPlease verify your email.'
+          : 'Account created successfully!',
+    );
+  }
+
+  Future<void> _showErrorDialog(String message) async {
+    await _showStatusDialog(
+      imagePath: 'assets/images/bunny_error_message.png',
+      title: 'Oops!',
+      message: message,
+    );
+  }
+
+  Future<void> _showStatusDialog({
+    required String imagePath,
+    required String title,
+    required String message,
+  }) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.28),
+      builder: (dialogContext) {
+        final double screenWidth = MediaQuery.sizeOf(dialogContext).width;
+        final double dialogWidth = (screenWidth * 0.76).clamp(270.0, 330.0);
+        final double bunnySize = (dialogWidth * 0.48).clamp(135.0, 155.0);
+        final double bunnyTop = bunnySize * 0.48;
+
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: EdgeInsets.fromLTRB(24, bunnyTop + 12, 24, 24),
+          child: SizedBox(
+            width: dialogWidth,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.topCenter,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.fromLTRB(24, bunnySize * 0.58, 24, 18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.10),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ShaderMask(
+                        shaderCallback: (bounds) => const LinearGradient(
+                          colors: [Color(0xFFFF5C9F), Color(0xFF8E6BE8)],
+                        ).createShader(bounds),
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        message,
+                        textAlign: TextAlign.center,
+                        style: AppStyles.bottomText.copyWith(
+                          height: 1.45,
+                          color: AppStyles.grey,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: DecoratedBox(
+                          decoration: AppStyles.primaryButtonDecoration(),
+                          child: ElevatedButton(
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                            style: AppStyles.primaryButtonStyle(),
+                            child: const Text(
+                              'OK',
+                              style: AppStyles.primaryButtonText,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  top: -bunnyTop,
+                  child: IgnorePointer(
+                    child: Image.asset(
+                      imagePath,
+                      width: bunnySize,
+                      height: bunnySize,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   // ==========================================================================
@@ -233,8 +376,24 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
       return 'Please enter your password.';
     }
 
-    if (password.length < 6) {
-      return 'Password must be at least 6 characters.';
+    if (password.length < 8) {
+      return 'Password must be at least 8 characters.';
+    }
+
+    if (!RegExp(r'[A-Z]').hasMatch(password)) {
+      return 'Password must include an uppercase letter.';
+    }
+
+    if (!RegExp(r'[a-z]').hasMatch(password)) {
+      return 'Password must include a lowercase letter.';
+    }
+
+    if (!RegExp(r'[0-9]').hasMatch(password)) {
+      return 'Password must include a number.';
+    }
+
+    if (!RegExp(r'[!@#$%^&*(),.?{}|<>_+=/-]').hasMatch(password)) {
+      return 'Password must include a special character.';
     }
 
     return null;
@@ -252,6 +411,115 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
     }
 
     return null;
+  }
+
+  void _updatePasswordStrength(String password) {
+    if (password.isEmpty) {
+      setState(() {
+        _passwordStrength = '';
+      });
+
+      return;
+    }
+
+    int score = 0;
+
+    if (password.length >= 8) score++;
+
+    if (password.length >= 12) score++;
+
+    if (RegExp(r'[a-z]').hasMatch(password)) score++;
+
+    if (RegExp(r'[A-Z]').hasMatch(password)) score++;
+
+    if (RegExp(r'[0-9]').hasMatch(password)) score++;
+
+    if (RegExp(r'[!@#$%^&*(),.?{}|<>_+=/-]').hasMatch(password)) score++;
+
+    setState(() {
+      if (score <= 3) {
+        _passwordStrength = 'Weak';
+      } else if (score <= 5) {
+        _passwordStrength = 'Medium';
+      } else {
+        _passwordStrength = 'Strong';
+      }
+    });
+  }
+
+  Widget _buildPasswordStrength() {
+    if (_passwordStrength.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final double progress;
+
+    final Color strengthColor;
+
+    switch (_passwordStrength) {
+      case 'Strong':
+        progress = 1.0;
+
+        strengthColor = AppStyles.passwordStrong;
+
+        break;
+
+      case 'Medium':
+        progress = 0.66;
+
+        strengthColor = AppStyles.passwordMedium;
+
+        break;
+
+      default:
+        progress = 0.33;
+
+        strengthColor = AppStyles.passwordWeak;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 7),
+
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+
+            child: LinearProgressIndicator(
+              value: progress,
+
+              minHeight: 4,
+
+              backgroundColor: AppStyles.softPurple,
+
+              valueColor: AlwaysStoppedAnimation<Color>(strengthColor),
+            ),
+          ),
+
+          const SizedBox(height: 5),
+
+          Text(
+            'Password strength: $_passwordStrength',
+
+            style: AppStyles.helperText.copyWith(
+              color: strengthColor,
+
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+
+          const SizedBox(height: 3),
+
+          const Text(
+            'Use 8+ characters with uppercase, lowercase, number and special character.',
+
+            style: AppStyles.helperText,
+          ),
+        ],
+      ),
+    );
   }
 
   // ==========================================================================
@@ -378,21 +646,39 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
 
                     /*
 
+
+
                      * Registration contains several input fields,
+
+
 
                      * so scrolling is intentionally enabled.
 
+
+
                      *
+
+
 
                      * minHeight keeps the page filling the screen
 
+
+
                      * when the content fits.
+
+
 
                      *
 
+
+
                      * On short phones or when the keyboard opens,
 
+
+
                      * the content can scroll instead of overflowing.
+
+
 
                      */
 
@@ -565,6 +851,8 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
 
                                         validator: _validatePassword,
 
+                                        onChanged: _updatePasswordStrength,
+
                                         suffixIcon: IconButton(
                                           tooltip: _obscurePassword
                                               ? 'Show password'
@@ -588,6 +876,8 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
                                           ),
                                         ),
                                       ),
+
+                                      _buildPasswordStrength(),
 
                                       SizedBox(height: fieldGap),
 
@@ -701,6 +991,10 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
 
                                       // ======================================
                                       _buildLoginRow(),
+
+                                      const SizedBox(height: 4),
+
+                                      _buildBackButton(),
 
                                       const SizedBox(height: 20),
                                     ],
@@ -880,6 +1174,8 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
     Widget? suffixIcon,
 
     ValueChanged<String>? onFieldSubmitted,
+
+    ValueChanged<String>? onChanged,
   }) {
     return TextFormField(
       controller: controller,
@@ -893,6 +1189,8 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
       validator: validator,
 
       onFieldSubmitted: onFieldSubmitted,
+
+      onChanged: onChanged,
 
       autocorrect: false,
 
@@ -919,55 +1217,61 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
   Widget _buildTermsRow() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
-
       children: [
         SizedBox(
           width: 25,
-
           height: 25,
-
           child: Checkbox(
             value: _acceptedTerms,
-
             onChanged: (value) {
               setState(() {
                 _acceptedTerms = value ?? false;
               });
             },
-
             activeColor: AppStyles.pink,
-
             checkColor: Colors.white,
-
             side: const BorderSide(color: Color(0xFFFF9BC4), width: 1.2),
-
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(3),
             ),
-
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
         ),
-
         const SizedBox(width: 7),
-
         Expanded(
           child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
-
             spacing: 3,
-
             children: [
               Text(
                 'I agree to the',
-
                 style: AppStyles.bottomText.copyWith(color: AppStyles.grey),
               ),
+              InkWell(
+                onTap: () {
+                  FocusScope.of(context).unfocus();
 
-              Text(
-                'Terms & Privacy Policy',
-
-                style: AppStyles.textButton.copyWith(color: AppStyles.purple),
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => const TermsPrivacyScreen(),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 3,
+                  ),
+                  child: Text(
+                    'Terms & Privacy Policy',
+                    style: AppStyles.textButton.copyWith(
+                      color: AppStyles.purple,
+                      decoration: TextDecoration.underline,
+                      decorationColor: AppStyles.purple,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -1132,6 +1436,22 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBackButton() {
+    return Center(
+      child: InkWell(
+        onTap: _backToRoleSelection,
+
+        borderRadius: BorderRadius.circular(8),
+
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+
+          child: Text('Back', style: AppStyles.textButton),
+        ),
       ),
     );
   }

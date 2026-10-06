@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
+
+  <meta
+    name="theme-color"
+    content="#FFF7FB"
+  >
+
+  <title>Email Verified | MomEase</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+    }
+
+    body {
+      min-height: 100vh;
+
+      font-family:
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        Arial,
+        sans-serif;
+
+      color: #172052;
+
+      background:
+        radial-gradient(
+          circle at 15% 20%,
+          rgba(255, 188, 218, 0.32),
+          transparent 30%
+        ),
+        radial-gradient(
+          circle at 85% 75%,
+          rgba(210, 194, 255, 0.35),
+          transparent 32%
+        ),
+        linear-gradient(
+          135deg,
+          #fff8fb 0%,
+          #fffdfd 45%,
+          #f8f4ff 100%
+        );
+
+      display: flex;
+      justify-content: center;
+      align-items: center;
+
+      padding: 32px 20px;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 440px;
+
+      text-align: center;
+    }
+
+    /* =========================================================
+       MOM EASE LOGO
+       ========================================================= */
+
+    .logo {
+      display: block;
+
+      width: min(220px, 56vw);
+      height: auto;
+
+      margin: 0 auto 34px;
+    }
+
+    /* =========================================================
+       SUCCESS AREA
+       ========================================================= */
+
+    .success-wrapper {
+      position: relative;
+
+      padding-top: 72px;
+    }
+
+    .bunny {
+      position: absolute;
+
+      top: 0;
+      left: 50%;
+
+      transform: translateX(-50%);
+
+      width: 155px;
+      height: 155px;
+
+      object-fit: contain;
+
+      z-index: 2;
+    }
+
+    /* =========================================================
+       CARD
+       ========================================================= */
+
+    .card {
+      width: 100%;
+
+      padding:
+        98px
+        32px
+        30px;
+
+      background: rgba(255, 255, 255, 0.97);
+
+      border: 1px solid rgba(255, 182, 215, 0.35);
+
+      border-radius: 28px;
+
+      box-shadow:
+        0 18px 50px rgba(71, 48, 100, 0.10),
+        0 4px 16px rgba(255, 92, 159, 0.06);
+    }
+
+    /* =========================================================
+       SUCCESS BADGE
+       ========================================================= */
+
+    .success-badge {
+      width: 42px;
+      height: 42px;
+
+      margin: 0 auto 14px;
+
+      border-radius: 50%;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      background:
+        linear-gradient(
+          135deg,
+          #ff6caf,
+          #ff5599
+        );
+
+      color: white;
+
+      font-size: 22px;
+      font-weight: 800;
+
+      box-shadow:
+        0 6px 16px rgba(255, 92, 159, 0.22);
+    }
+
+    /* =========================================================
+       TITLE
+       ========================================================= */
+
+    .title {
+      margin-bottom: 14px;
+
+      font-size: 30px;
+      line-height: 1.15;
+      font-weight: 800;
+
+      background:
+        linear-gradient(
+          90deg,
+          #ff5c9f,
+          #8e6be8
+        );
+
+      -webkit-background-clip: text;
+      background-clip: text;
+
+      color: transparent;
+    }
+
+    /* =========================================================
+       TEXT
+       ========================================================= */
+
+    .main-message {
+      margin-bottom: 9px;
+
+      color: #172052;
+
+      font-size: 14px;
+      line-height: 1.55;
+      font-weight: 600;
+    }
+
+    .secondary-message {
+      max-width: 320px;
+
+      margin: 0 auto;
+
+      color: #85829b;
+
+      font-size: 13px;
+      line-height: 1.6;
+      font-weight: 400;
+    }
+
+    /* =========================================================
+       OPEN APP BUTTON
+       ========================================================= */
+
+    .open-app-button {
+      width: 100%;
+      height: 50px;
+
+      margin-top: 26px;
+
+      border: 0;
+      border-radius: 25px;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      text-decoration: none;
+
+      color: #ffffff;
+
+      font-size: 15px;
+      font-weight: 600;
+
+      cursor: pointer;
+
+      background:
+        linear-gradient(
+          90deg,
+          #ff6caf,
+          #ff5599
+        );
+
+      box-shadow:
+        0 8px 20px rgba(255, 92, 159, 0.22);
+
+      transition:
+        transform 0.15s ease,
+        box-shadow 0.15s ease,
+        opacity 0.15s ease;
+    }
+
+    .open-app-button:hover {
+      transform: translateY(-1px);
+
+      box-shadow:
+        0 10px 24px rgba(255, 92, 159, 0.28);
+    }
+
+    .open-app-button:active {
+      transform: translateY(0);
+
+      opacity: 0.92;
+    }
+
+    /* =========================================================
+       DESKTOP MESSAGE
+       ========================================================= */
+
+    .desktop-note {
+      margin-top: 14px;
+
+      color: #a09daf;
+
+      font-size: 11px;
+      line-height: 1.5;
+      font-weight: 400;
+    }
+
+    /* =========================================================
+       FOOTER
+       ========================================================= */
+
+    .footer {
+      margin-top: 18px;
+
+      color: #85829b;
+
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .heart {
+      color: #ff5c9f;
+
+      font-weight: 700;
+    }
+
+    /* =========================================================
+       SMALL PHONE RESPONSIVE
+       ========================================================= */
+
+    @media (max-width: 380px) {
+      body {
+        padding:
+          24px
+          16px;
+      }
+
+      .logo {
+        width: 185px;
+
+        margin-bottom: 26px;
+      }
+
+      .success-wrapper {
+        padding-top: 65px;
+      }
+
+      .bunny {
+        width: 140px;
+        height: 140px;
+      }
+
+      .card {
+        padding:
+          90px
+          22px
+          25px;
+
+        border-radius: 24px;
+      }
+
+      .title {
+        font-size: 27px;
+      }
+
+      .main-message {
+        font-size: 13px;
+      }
+
+      .secondary-message {
+        font-size: 12px;
+      }
+    }
+
+    /* =========================================================
+       SHORT SCREEN RESPONSIVE
+       ========================================================= */
+
+    @media (max-height: 680px) {
+      body {
+        align-items: flex-start;
+
+        padding-top: 22px;
+        padding-bottom: 22px;
+      }
+
+      .logo {
+        width: 180px;
+
+        margin-bottom: 20px;
+      }
+
+      .success-wrapper {
+        padding-top: 60px;
+      }
+
+      .bunny {
+        width: 135px;
+        height: 135px;
+      }
+
+      .card {
+        padding-top: 84px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <main class="page">
+
+    <!-- =======================================================
+         MOM EASE LOGO
+         ======================================================= -->
+
+    <img
+      class="logo"
+      src="momease_logo.png"
+      alt="MomEase"
+    >
+
+    <!-- =======================================================
+         EMAIL VERIFICATION RESULT
+         ======================================================= -->
+
+    <section class="success-wrapper">
+
+      <img
+        class="bunny"
+        src="bunny_success_message.png"
+        alt="MomEase success mascot"
+      >
+
+      <div class="card">
+
+        <div
+          class="success-badge"
+          aria-hidden="true"
+        >
+          ✓
+        </div>
+
+        <h1 class="title">
+          Email Verified!
+        </h1>
+
+        <p class="main-message">
+          Your email has been verified successfully.
+        </p>
+
+        <p class="secondary-message">
+          Your MomEase account is now verified.
+          You can open MomEase and log in to continue your journey.
+        </p>
+
+        <!--
+          Android Deep Link
+
+          AndroidManifest.xml handles:
+
+          scheme = io.momease.app
+          host   = login-callback
+        -->
+
+        <a
+          class="open-app-button"
+          href="io.momease.app://login-callback/"
+        >
+          Open MomEase
+        </a>
+
+        <p class="desktop-note">
+          On a computer? Your email is already verified.
+          You can safely close this page and continue on your phone.
+        </p>
+
+        <p class="footer">
+          Welcome to MomEase
+          <span class="heart">♥</span>
+        </p>
+
+      </div>
+
+    </section>
+
+  </main>
+
+</body>
+</html>

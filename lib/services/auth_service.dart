@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthService {
@@ -11,6 +14,12 @@ class AuthService {
       'io.momease.app://login-callback/';
 
   // ===============================================================
+  // TIMEOUT
+  // ===============================================================
+
+  static const Duration _authRequestTimeout = Duration(seconds: 20);
+
+  // ===============================================================
   // CURRENT USER / SESSION
   // ===============================================================
 
@@ -21,8 +30,7 @@ class AuthService {
   Session? get currentSession => _supabase.auth.currentSession;
 
   /// Listen to authentication state changes.
-  Stream<AuthState> get authStateChanges =>
-      _supabase.auth.onAuthStateChange;
+  Stream<AuthState> get authStateChanges => _supabase.auth.onAuthStateChange;
 
   // ===============================================================
   // PREGNANT WOMAN REGISTRATION
@@ -30,9 +38,9 @@ class AuthService {
 
   /// Register a new Pregnant Woman account.
   ///
-  /// Supabase Auth will create the user inside auth.users.
+  /// Supabase Auth creates the user inside auth.users.
   ///
-  /// The metadata below will be used by the database trigger
+  /// The metadata below is used by the database trigger
   /// `on_auth_user_created` to automatically create the matching
   /// record inside public.user_accounts.
   ///
@@ -45,16 +53,74 @@ class AuthService {
     required String phoneNumber,
     required String password,
   }) async {
-    return await _supabase.auth.signUp(
-      email: email.trim(),
-      password: password,
-      emailRedirectTo: _emailVerificationRedirect,
-      data: {
-        'full_name': fullName.trim(),
-        'phone_number': phoneNumber.trim(),
-        'role': 'pregnant_woman',
-      },
-    );
+    final String cleanFullName = fullName.trim();
+    final String cleanEmail = email.trim();
+    final String cleanPhoneNumber = phoneNumber.trim();
+
+    debugPrint('[AUTH] Pregnant Woman registration started for: $cleanEmail');
+
+    try {
+      debugPrint('[AUTH] Calling Supabase signUp...');
+
+      final AuthResponse response = await _supabase.auth
+          .signUp(
+            email: cleanEmail,
+            password: password,
+            emailRedirectTo: _emailVerificationRedirect,
+            data: {
+              'full_name': cleanFullName,
+              'phone_number': cleanPhoneNumber,
+              'role': 'pregnant_woman',
+            },
+          )
+          .timeout(_authRequestTimeout);
+
+      debugPrint('[AUTH] Supabase signUp completed.');
+
+      if (response.user != null) {
+        debugPrint(
+          '[AUTH] User created successfully. User ID: ${response.user!.id}',
+        );
+
+        if (response.user!.emailConfirmedAt == null) {
+          debugPrint('[AUTH] Email confirmation is required.');
+        } else {
+          debugPrint('[AUTH] Email is already confirmed.');
+        }
+      } else {
+        debugPrint('[AUTH] signUp completed but no user was returned.');
+      }
+
+      if (response.session != null) {
+        debugPrint('[AUTH] Registration returned an authenticated session.');
+      } else {
+        debugPrint(
+          '[AUTH] No session returned. Email verification may be required.',
+        );
+      }
+
+      return response;
+    } on TimeoutException {
+      debugPrint(
+        '[AUTH] Registration request timed out after '
+        '${_authRequestTimeout.inSeconds} seconds.',
+      );
+
+      rethrow;
+    } on AuthException catch (error) {
+      debugPrint('[AUTH] Supabase registration error: ${error.message}');
+
+      rethrow;
+    } catch (error, stackTrace) {
+      debugPrint('[AUTH] Unexpected registration error: $error');
+
+      debugPrintStack(
+        label: '[AUTH] Registration stack trace',
+        stackTrace: stackTrace,
+      );
+
+      rethrow;
+    }
   }
 
   // ===============================================================
@@ -66,10 +132,47 @@ class AuthService {
     required String email,
     required String password,
   }) async {
-    return await _supabase.auth.signInWithPassword(
-      email: email.trim(),
-      password: password,
-    );
+    final String cleanEmail = email.trim();
+
+    debugPrint('[AUTH] Login started for: $cleanEmail');
+
+    try {
+      debugPrint('[AUTH] Calling Supabase signInWithPassword...');
+
+      final AuthResponse response = await _supabase.auth
+          .signInWithPassword(email: cleanEmail, password: password)
+          .timeout(_authRequestTimeout);
+
+      debugPrint('[AUTH] Supabase login request completed.');
+
+      if (response.user != null && response.session != null) {
+        debugPrint('[AUTH] Login successful.');
+      } else {
+        debugPrint('[AUTH] Login response did not contain a complete session.');
+      }
+
+      return response;
+    } on TimeoutException {
+      debugPrint(
+        '[AUTH] Login request timed out after '
+        '${_authRequestTimeout.inSeconds} seconds.',
+      );
+
+      rethrow;
+    } on AuthException catch (error) {
+      debugPrint('[AUTH] Supabase login error: ${error.message}');
+
+      rethrow;
+    } catch (error, stackTrace) {
+      debugPrint('[AUTH] Unexpected login error: $error');
+
+      debugPrintStack(
+        label: '[AUTH] Login stack trace',
+        stackTrace: stackTrace,
+      );
+
+      rethrow;
+    }
   }
 
   // ===============================================================
@@ -78,7 +181,33 @@ class AuthService {
 
   /// Log out the current user.
   Future<void> logout() async {
-    await _supabase.auth.signOut();
+    debugPrint('[AUTH] Logout started.');
+
+    try {
+      await _supabase.auth.signOut().timeout(_authRequestTimeout);
+
+      debugPrint('[AUTH] Logout completed successfully.');
+    } on TimeoutException {
+      debugPrint(
+        '[AUTH] Logout request timed out after '
+        '${_authRequestTimeout.inSeconds} seconds.',
+      );
+
+      rethrow;
+    } on AuthException catch (error) {
+      debugPrint('[AUTH] Supabase logout error: ${error.message}');
+
+      rethrow;
+    } catch (error, stackTrace) {
+      debugPrint('[AUTH] Unexpected logout error: $error');
+
+      debugPrintStack(
+        label: '[AUTH] Logout stack trace',
+        stackTrace: stackTrace,
+      );
+
+      rethrow;
+    }
   }
 
   // ===============================================================
@@ -93,10 +222,37 @@ class AuthService {
     required String email,
     String? redirectTo,
   }) async {
-    await _supabase.auth.resetPasswordForEmail(
-      email.trim(),
-      redirectTo: redirectTo,
-    );
+    final String cleanEmail = email.trim();
+
+    debugPrint('[AUTH] Password reset request started for: $cleanEmail');
+
+    try {
+      await _supabase.auth
+          .resetPasswordForEmail(cleanEmail, redirectTo: redirectTo)
+          .timeout(_authRequestTimeout);
+
+      debugPrint('[AUTH] Password reset email request completed.');
+    } on TimeoutException {
+      debugPrint(
+        '[AUTH] Password reset request timed out after '
+        '${_authRequestTimeout.inSeconds} seconds.',
+      );
+
+      rethrow;
+    } on AuthException catch (error) {
+      debugPrint('[AUTH] Supabase password reset error: ${error.message}');
+
+      rethrow;
+    } catch (error, stackTrace) {
+      debugPrint('[AUTH] Unexpected password reset error: $error');
+
+      debugPrintStack(
+        label: '[AUTH] Password reset stack trace',
+        stackTrace: stackTrace,
+      );
+
+      rethrow;
+    }
   }
 
   // ===============================================================
@@ -106,13 +262,37 @@ class AuthService {
   /// Update the authenticated user's password.
   ///
   /// This will be used by the Reset Password screen.
-  Future<UserResponse> updatePassword({
-    required String newPassword,
-  }) async {
-    return await _supabase.auth.updateUser(
-      UserAttributes(
-        password: newPassword,
-      ),
-    );
+  Future<UserResponse> updatePassword({required String newPassword}) async {
+    debugPrint('[AUTH] Password update started.');
+
+    try {
+      final UserResponse response = await _supabase.auth
+          .updateUser(UserAttributes(password: newPassword))
+          .timeout(_authRequestTimeout);
+
+      debugPrint('[AUTH] Password updated successfully.');
+
+      return response;
+    } on TimeoutException {
+      debugPrint(
+        '[AUTH] Password update request timed out after '
+        '${_authRequestTimeout.inSeconds} seconds.',
+      );
+
+      rethrow;
+    } on AuthException catch (error) {
+      debugPrint('[AUTH] Supabase password update error: ${error.message}');
+
+      rethrow;
+    } catch (error, stackTrace) {
+      debugPrint('[AUTH] Unexpected password update error: $error');
+
+      debugPrintStack(
+        label: '[AUTH] Password update stack trace',
+        stackTrace: stackTrace,
+      );
+
+      rethrow;
+    }
   }
 }
