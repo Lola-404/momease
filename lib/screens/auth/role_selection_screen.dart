@@ -17,8 +17,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   // SELECTED ROLE
   // ==========================================================================
 
-  String? _selectedRole = 'pregnant_woman';
-
+  String? _selectedRole;
   // ==========================================================================
   // ROLE DATA
   // ==========================================================================
@@ -474,9 +473,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
           borderRadius: BorderRadius.circular(AppStyles.cardRadius),
           border: Border.all(
             color: isSelected
-                ? AppStyles.pink.withValues(alpha: 0.60)
-                : option.borderColor,
-            width: isSelected ? 1.35 : 1.0,
+                ? AppStyles.pink.withValues(alpha: 0.75)
+                : const Color(0xFFE7E7EE),
+            width: isSelected ? 1.5 : 1.0,
           ),
           boxShadow: isSelected
               ? [

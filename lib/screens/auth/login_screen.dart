@@ -6,6 +6,7 @@ import '../../utils/app_styles.dart';
 import '../home/pregnant_home_screen.dart';
 import 'forgot_password_screen.dart';
 import 'role_selection_screen.dart';
+import '../../widgets/snackbar.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -58,8 +59,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return 'Please enter your email address.';
     }
 
-    final bool valid =
-        RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
+    final bool valid = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
 
     if (!valid) {
       return 'Please enter a valid email address.';
@@ -114,9 +114,8 @@ class _LoginScreenState extends State<LoginScreen> {
       // ======================================================================
 
       if (!success) {
-        _showMessage(
-          _authController.errorMessage ??
-              'Unable to log in. Please try again.',
+        _showErrorMessage(
+          _authController.errorMessage ?? 'Unable to log in. Please try again.',
         );
         return;
       }
@@ -140,9 +139,7 @@ class _LoginScreenState extends State<LoginScreen> {
       // ======================================================================
 
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (context) => const PregnantHomeScreen(),
-        ),
+        MaterialPageRoute(builder: (context) => const PregnantHomeScreen()),
         (route) => false,
       );
     } catch (error) {
@@ -150,7 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      _showMessage(_friendlyLoginError(error));
+      _showErrorMessage(_friendlyLoginError(error));
     } finally {
       if (mounted) {
         setState(() {
@@ -194,9 +191,7 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
 
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const ForgotPasswordScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const ForgotPasswordScreen()),
     );
   }
 
@@ -208,9 +203,7 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
 
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const RoleSelectionScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const RoleSelectionScreen()),
     );
   }
 
@@ -221,24 +214,19 @@ class _LoginScreenState extends State<LoginScreen> {
   void _handleGoogleLogin() {
     FocusScope.of(context).unfocus();
 
-    _showMessage('Google Sign-In will be connected later.');
+    MomEaseSnackBar.showInfo(
+      context,
+      message: 'Google Sign-In will be connected later.',
+    );
   }
 
   // ==========================================================================
-  // MESSAGE
+  // ERROR MESSAGE
   // ==========================================================================
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+  void _showErrorMessage(String message) {
+    MomEaseSnackBar.showError(context, message: message);
   }
-
   // ==========================================================================
   // BUILD
   // ==========================================================================
@@ -254,8 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
           final double screenHeight = constraints.maxHeight;
 
-          final double keyboardHeight =
-              MediaQuery.viewInsetsOf(context).bottom;
+          final double keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
 
           final bool keyboardOpen = keyboardHeight > 0;
 
@@ -278,85 +265,68 @@ class _LoginScreenState extends State<LoginScreen> {
            * - landscape / unusual viewport
            */
 
-          final bool allowScrolling =
-              keyboardOpen || screenHeight < 650;
+          final bool allowScrolling = keyboardOpen || screenHeight < 650;
 
           // ==================================================================
           // RESPONSIVE WIDTH
           // ==================================================================
 
-          final double horizontalPadding =
-              (screenWidth * 0.065).clamp(
+          final double horizontalPadding = (screenWidth * 0.065).clamp(
             20.0,
             30.0,
           );
 
-          final double contentMaxWidth =
-              screenWidth >= 600
-                  ? AppStyles.authMaxWidth
-                  : screenWidth;
+          final double contentMaxWidth = screenWidth >= 600
+              ? AppStyles.authMaxWidth
+              : screenWidth;
 
           // ==================================================================
           // LOGO
           // ==================================================================
 
-          final double logoWidth =
-              (screenWidth * 0.50).clamp(
-            175.0,
-            225.0,
-          );
+          final double logoWidth = (screenWidth * 0.50).clamp(175.0, 225.0);
 
           // ==================================================================
           // BUNNY
           // ==================================================================
 
-          final double bunnyWidth =
-              (screenWidth * 0.39).clamp(
-            128.0,
-            165.0,
-          );
+          final double bunnyWidth = (screenWidth * 0.39).clamp(128.0, 165.0);
 
           // ==================================================================
           // SPACING
           // ==================================================================
 
-          final double topSpacing =
-              veryCompactHeight
-                  ? 16.0
-                  : compactHeight
-                      ? 22.0
-                      : 30.0;
+          final double topSpacing = veryCompactHeight
+              ? 16.0
+              : compactHeight
+              ? 22.0
+              : 30.0;
 
-          final double logoBottomSpacing =
-              veryCompactHeight
-                  ? 7.0
-                  : compactHeight
-                      ? 11.0
-                      : 17.0;
+          final double logoBottomSpacing = veryCompactHeight
+              ? 7.0
+              : compactHeight
+              ? 11.0
+              : 17.0;
 
-          final double headerHeight =
-              veryCompactHeight
-                  ? 125.0
-                  : compactHeight
-                      ? 140.0
-                      : 150.0;
+          final double headerHeight = veryCompactHeight
+              ? 125.0
+              : compactHeight
+              ? 140.0
+              : 150.0;
 
-          final double formTopSpacing =
-              veryCompactHeight
-                  ? 5.0
-                  : compactHeight
-                      ? 8.0
-                      : 12.0;
+          final double formTopSpacing = veryCompactHeight
+              ? 5.0
+              : compactHeight
+              ? 8.0
+              : 12.0;
 
-          final double fieldGap =
-              veryCompactHeight
-                  ? 9.0
-                  : compactHeight
-                      ? 12.0
-                      : 15.0;
+          final double fieldGap = veryCompactHeight
+              ? 9.0
+              : compactHeight
+              ? 12.0
+              : 15.0;
 
-          final double sectionSpacing =
-              compactHeight ? 12.0 : 16.0;
+          final double sectionSpacing = compactHeight ? 12.0 : 16.0;
 
           return Stack(
             fit: StackFit.expand,
@@ -364,7 +334,6 @@ class _LoginScreenState extends State<LoginScreen> {
               // ==============================================================
               // BACKGROUND
               // ==============================================================
-
               Positioned.fill(
                 child: Image.asset(
                   'assets/images/auth_background.png',
@@ -376,17 +345,13 @@ class _LoginScreenState extends State<LoginScreen> {
               // ==============================================================
               // CONTENT
               // ==============================================================
-
               SafeArea(
                 child: LayoutBuilder(
                   builder: (context, safeConstraints) {
-                    final double availableHeight =
-                        safeConstraints.maxHeight;
+                    final double availableHeight = safeConstraints.maxHeight;
 
                     Widget content = ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: availableHeight,
-                      ),
+                      constraints: BoxConstraints(minHeight: availableHeight),
                       child: Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: horizontalPadding,
@@ -405,13 +370,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                 key: _formKey,
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     // ========================================
                                     // LOGO
                                     // ========================================
-
                                     Center(
                                       child: Image.asset(
                                         'assets/images/momease_logo.png',
@@ -420,43 +383,32 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                     ),
 
-                                    SizedBox(
-                                      height: logoBottomSpacing,
-                                    ),
+                                    SizedBox(height: logoBottomSpacing),
 
                                     // ========================================
                                     // HERO
                                     // ========================================
-
                                     _buildHero(
                                       bunnyWidth: bunnyWidth,
                                       headerHeight: headerHeight,
                                       narrowScreen: narrowScreen,
                                     ),
 
-                                    SizedBox(
-                                      height: formTopSpacing,
-                                    ),
+                                    SizedBox(height: formTopSpacing),
 
                                     // ========================================
                                     // EMAIL
                                     // ========================================
-
                                     _buildLabel('Email Address'),
 
                                     const SizedBox(height: 6),
 
                                     _buildTextField(
-                                      controller:
-                                          _emailController,
-                                      hintText:
-                                          'Enter your email address',
-                                      icon:
-                                          Icons.mail_outline_rounded,
-                                      keyboardType:
-                                          TextInputType.emailAddress,
-                                      textInputAction:
-                                          TextInputAction.next,
+                                      controller: _emailController,
+                                      hintText: 'Enter your email address',
+                                      icon: Icons.mail_outline_rounded,
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
                                       validator: _validateEmail,
                                     ),
 
@@ -465,11 +417,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                     // ========================================
                                     // PASSWORD HEADER
                                     // ========================================
-
                                     Row(
                                       mainAxisAlignment:
-                                          MainAxisAlignment
-                                              .spaceBetween,
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         _buildLabel('Password'),
                                         _buildForgotPasswordButton(),
@@ -481,30 +431,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                     // ========================================
                                     // PASSWORD FIELD
                                     // ========================================
-
                                     _buildTextField(
-                                      controller:
-                                          _passwordController,
-                                      hintText:
-                                          'Enter your password',
-                                      icon:
-                                          Icons.lock_outline_rounded,
-                                      obscureText:
-                                          _obscurePassword,
-                                      textInputAction:
-                                          TextInputAction.done,
-                                      validator:
-                                          _validatePassword,
+                                      controller: _passwordController,
+                                      hintText: 'Enter your password',
+                                      icon: Icons.lock_outline_rounded,
+                                      obscureText: _obscurePassword,
+                                      textInputAction: TextInputAction.done,
+                                      validator: _validatePassword,
                                       onFieldSubmitted: (_) {
                                         if (!_isLoading) {
                                           _handleLogin();
                                         }
                                       },
                                       suffixIcon: IconButton(
-                                        tooltip:
-                                            _obscurePassword
-                                                ? 'Show password'
-                                                : 'Hide password',
+                                        tooltip: _obscurePassword
+                                            ? 'Show password'
+                                            : 'Hide password',
                                         onPressed: () {
                                           setState(() {
                                             _obscurePassword =
@@ -513,86 +455,56 @@ class _LoginScreenState extends State<LoginScreen> {
                                         },
                                         icon: Icon(
                                           _obscurePassword
-                                              ? Icons
-                                                  .visibility_off_outlined
-                                              : Icons
-                                                  .visibility_outlined,
-                                          color:
-                                              AppStyles.purple,
-                                          size: AppStyles
-                                              .inputIconSize,
+                                              ? Icons.visibility_off_outlined
+                                              : Icons.visibility_outlined,
+                                          color: AppStyles.purple,
+                                          size: AppStyles.inputIconSize,
                                         ),
                                       ),
                                     ),
 
-                                    SizedBox(
-                                      height:
-                                          compactHeight
-                                              ? 16
-                                              : 21,
-                                    ),
+                                    SizedBox(height: compactHeight ? 16 : 21),
 
                                     // ========================================
                                     // LOGIN BUTTON
                                     // ========================================
-
                                     Padding(
-                                      padding:
-                                          EdgeInsets.symmetric(
-                                        horizontal:
-                                            (screenWidth * 0.02)
-                                                .clamp(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: (screenWidth * 0.02).clamp(
                                           0.0,
                                           8.0,
                                         ),
                                       ),
-                                      child:
-                                          _buildLoginButton(),
+                                      child: _buildLoginButton(),
                                     ),
 
-                                    SizedBox(
-                                      height: sectionSpacing,
-                                    ),
+                                    SizedBox(height: sectionSpacing),
 
                                     // ========================================
                                     // OR
                                     // ========================================
-
                                     _buildOrDivider(),
 
-                                    SizedBox(
-                                      height:
-                                          compactHeight
-                                              ? 11
-                                              : 14,
-                                    ),
+                                    SizedBox(height: compactHeight ? 11 : 14),
 
                                     // ========================================
                                     // GOOGLE
                                     // ========================================
-
                                     Padding(
-                                      padding:
-                                          EdgeInsets.symmetric(
-                                        horizontal:
-                                            (screenWidth * 0.02)
-                                                .clamp(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: (screenWidth * 0.02).clamp(
                                           0.0,
                                           8.0,
                                         ),
                                       ),
-                                      child:
-                                          _buildGoogleButton(),
+                                      child: _buildGoogleButton(),
                                     ),
 
-                                    SizedBox(
-                                      height: sectionSpacing,
-                                    ),
+                                    SizedBox(height: sectionSpacing),
 
                                     // ========================================
                                     // CREATE ACCOUNT
                                     // ========================================
-
                                     _buildCreateAccountRow(),
 
                                     const SizedBox(height: 12),
@@ -611,10 +523,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     return SingleChildScrollView(
                       keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior
-                              .onDrag,
-                      physics:
-                          const ClampingScrollPhysics(),
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      physics: const ClampingScrollPhysics(),
                       child: content,
                     );
                   },
@@ -636,10 +546,9 @@ class _LoginScreenState extends State<LoginScreen> {
     required double headerHeight,
     required bool narrowScreen,
   }) {
-    final double actualBunnyWidth =
-        narrowScreen
-            ? bunnyWidth * 0.90
-            : bunnyWidth;
+    final double actualBunnyWidth = narrowScreen
+        ? bunnyWidth * 0.90
+        : bunnyWidth;
 
     return SizedBox(
       width: double.infinity,
@@ -650,38 +559,26 @@ class _LoginScreenState extends State<LoginScreen> {
           // ==================================================================
           // WELCOME TEXT
           // ==================================================================
-
           Align(
             alignment: Alignment.centerLeft,
             child: Padding(
-              padding: EdgeInsets.only(
-                right: actualBunnyWidth * 0.65,
-              ),
+              padding: EdgeInsets.only(right: actualBunnyWidth * 0.65),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // ==========================================================
                   // TITLE
                   // ==========================================================
+                  const Text('Welcome', style: AppStyles.pageTitleNavy),
 
-                  const Text(
-                    'Welcome',
-                    style: AppStyles.pageTitleNavy,
-                  ),
-
-                  const Text(
-                    'Back',
-                    style: AppStyles.pageTitlePink,
-                  ),
+                  const Text('Back', style: AppStyles.pageTitlePink),
 
                   const SizedBox(height: 8),
 
                   // ==========================================================
                   // SUBTITLE
                   // ==========================================================
-
                   const FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
@@ -699,7 +596,6 @@ class _LoginScreenState extends State<LoginScreen> {
           // ==================================================================
           // BUNNY
           // ==================================================================
-
           Positioned(
             right: 0,
             bottom: 0,
@@ -719,10 +615,7 @@ class _LoginScreenState extends State<LoginScreen> {
   // ==========================================================================
 
   Widget _buildLabel(String text) {
-    return Text(
-      text,
-      style: AppStyles.inputLabel,
-    );
+    return Text(text, style: AppStyles.inputLabel);
   }
 
   // ==========================================================================
@@ -768,17 +661,10 @@ class _LoginScreenState extends State<LoginScreen> {
       style: TextButton.styleFrom(
         foregroundColor: AppStyles.purple,
         minimumSize: const Size(0, 28),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 4,
-          vertical: 2,
-        ),
-        tapTargetSize:
-            MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      child: const Text(
-        'Forgot Password?',
-        style: AppStyles.textButton,
-      ),
+      child: const Text('Forgot Password?', style: AppStyles.textButton),
     );
   }
 
@@ -791,27 +677,20 @@ class _LoginScreenState extends State<LoginScreen> {
       width: double.infinity,
       height: AppStyles.primaryButtonHeight,
       child: DecoratedBox(
-        decoration:
-            AppStyles.primaryButtonDecoration(),
+        decoration: AppStyles.primaryButtonDecoration(),
         child: ElevatedButton(
-          onPressed:
-              _isLoading ? null : _handleLogin,
+          onPressed: _isLoading ? null : _handleLogin,
           style: AppStyles.primaryButtonStyle(),
           child: _isLoading
               ? const SizedBox(
                   width: 20,
                   height: 20,
-                  child:
-                      CircularProgressIndicator(
+                  child: CircularProgressIndicator(
                     strokeWidth: 2.2,
                     color: Colors.white,
                   ),
                 )
-              : const Text(
-                  'Log In',
-                  style:
-                      AppStyles.primaryButtonText,
-                ),
+              : const Text('Log In', style: AppStyles.primaryButtonText),
         ),
       ),
     );
@@ -824,15 +703,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildOrDivider() {
     return const Row(
       children: [
-        Expanded(
-          child: Divider(
-            color: AppStyles.divider,
-            thickness: 1,
-          ),
-        ),
+        Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
         Padding(
-          padding:
-              EdgeInsets.symmetric(horizontal: 17),
+          padding: EdgeInsets.symmetric(horizontal: 17),
           child: Text(
             'or',
             style: TextStyle(
@@ -842,12 +715,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
-        Expanded(
-          child: Divider(
-            color: AppStyles.divider,
-            thickness: 1,
-          ),
-        ),
+        Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
       ],
     );
   }
@@ -865,8 +733,7 @@ class _LoginScreenState extends State<LoginScreen> {
         style: AppStyles.secondaryButtonStyle(),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment:
-              MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Image.asset(
               'assets/images/google_icon.png',
@@ -879,10 +746,8 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Text(
                 'Continue with Google',
                 maxLines: 1,
-                overflow:
-                    TextOverflow.ellipsis,
-                style:
-                    AppStyles.secondaryButtonText,
+                overflow: TextOverflow.ellipsis,
+                style: AppStyles.secondaryButtonText,
               ),
             ),
           ],
@@ -899,27 +764,16 @@ class _LoginScreenState extends State<LoginScreen> {
     return Center(
       child: Wrap(
         alignment: WrapAlignment.center,
-        crossAxisAlignment:
-            WrapCrossAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 4,
         children: [
-          const Text(
-            "Don't have an account?",
-            style: AppStyles.bottomText,
-          ),
+          const Text("Don't have an account?", style: AppStyles.bottomText),
           InkWell(
             onTap: _openRoleSelection,
-            borderRadius:
-                BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(8),
             child: const Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 2,
-                vertical: 5,
-              ),
-              child: Text(
-                'Create Account',
-                style: AppStyles.bottomAction,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+              child: Text('Create Account', style: AppStyles.bottomAction),
             ),
           ),
         ],

@@ -217,19 +217,63 @@
     }
 
     /* =========================================================
-       OPEN APP BUTTON
+       RETURN TO APP MESSAGE
+       ========================================================= */
+
+    .return-message {
+      margin-top: 26px;
+
+      padding: 18px 20px;
+
+      background:
+        linear-gradient(
+          135deg,
+          rgba(255, 241, 247, 0.95),
+          rgba(246, 241, 255, 0.95)
+        );
+
+      border: 1px solid rgba(255, 182, 215, 0.45);
+
+      border-radius: 20px;
+    }
+
+    .return-title {
+      margin-bottom: 7px;
+
+      color: #172052;
+
+      font-size: 14px;
+      line-height: 1.4;
+      font-weight: 700;
+    }
+
+    .return-text {
+      max-width: 300px;
+
+      margin: 0 auto;
+
+      color: #85829b;
+
+      font-size: 12px;
+      line-height: 1.6;
+      font-weight: 400;
+    }
+
+    /* =========================================================
+       OPEN MOM EASE BUTTON
+       MOBILE ONLY
        ========================================================= */
 
     .open-app-button {
       width: 100%;
       height: 50px;
 
-      margin-top: 26px;
+      margin-top: 18px;
 
       border: 0;
       border-radius: 25px;
 
-      display: flex;
+      display: none;
       align-items: center;
       justify-content: center;
 
@@ -272,11 +316,11 @@
     }
 
     /* =========================================================
-       DESKTOP MESSAGE
+       CLOSE PAGE MESSAGE
        ========================================================= */
 
-    .desktop-note {
-      margin-top: 14px;
+    .close-note {
+      margin-top: 15px;
 
       color: #a09daf;
 
@@ -350,6 +394,28 @@
       .secondary-message {
         font-size: 12px;
       }
+
+      .return-message {
+        margin-top: 22px;
+
+        padding:
+          16px
+          16px;
+      }
+
+      .return-title {
+        font-size: 13px;
+      }
+
+      .return-text {
+        font-size: 11.5px;
+      }
+
+      .open-app-button {
+        height: 48px;
+
+        font-size: 14px;
+      }
     }
 
     /* =========================================================
@@ -414,6 +480,10 @@
 
       <div class="card">
 
+        <!-- ===================================================
+             SUCCESS ICON
+             =================================================== -->
+
         <div
           class="success-badge"
           aria-hidden="true"
@@ -421,39 +491,70 @@
           ✓
         </div>
 
+        <!-- ===================================================
+             TITLE
+             =================================================== -->
+
         <h1 class="title">
           Email Verified!
         </h1>
+
+        <!-- ===================================================
+             SUCCESS MESSAGE
+             =================================================== -->
 
         <p class="main-message">
           Your email has been verified successfully.
         </p>
 
         <p class="secondary-message">
-          Your MomEase account is now verified.
-          You can open MomEase and log in to continue your journey.
+          Your MomEase account is now verified and ready to use.
         </p>
 
-        <!--
-          Android Deep Link
+        <!-- ===================================================
+             RETURN TO APP MESSAGE
+             =================================================== -->
 
-          AndroidManifest.xml handles:
+        <div class="return-message">
 
-          scheme = io.momease.app
-          host   = login-callback
-        -->
+          <p class="return-title">
+            Return to MomEase
+          </p>
+
+          <p class="return-text">
+            Please return to the MomEase app on your phone
+            and log in to continue your journey.
+          </p>
+
+        </div>
+
+        <!-- ===================================================
+             OPEN MOM EASE
+             ONLY SHOWN ON MOBILE DEVICES
+             =================================================== -->
 
         <a
+          id="openMomEaseButton"
           class="open-app-button"
           href="io.momease.app://login-callback/"
         >
           Open MomEase
         </a>
 
-        <p class="desktop-note">
-          On a computer? Your email is already verified.
-          You can safely close this page and continue on your phone.
+        <!-- ===================================================
+             CLOSE PAGE MESSAGE
+             =================================================== -->
+
+        <p
+          id="closePageNote"
+          class="close-note"
+        >
+          You may safely close this page.
         </p>
+
+        <!-- ===================================================
+             FOOTER
+             =================================================== -->
 
         <p class="footer">
           Welcome to MomEase
@@ -465,6 +566,44 @@
     </section>
 
   </main>
+
+  <!-- =========================================================
+       MOBILE DEVICE DETECTION
+
+       Desktop:
+       - Open MomEase button remains hidden.
+
+       Android / iPhone / iPad / iPod:
+       - Open MomEase button becomes visible.
+       ========================================================= -->
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const userAgent =
+        navigator.userAgent ||
+        navigator.vendor ||
+        window.opera ||
+        '';
+
+      const isMobileDevice =
+        /Android|iPhone|iPad|iPod/i.test(userAgent);
+
+      const openMomEaseButton =
+        document.getElementById('openMomEaseButton');
+
+      const closePageNote =
+        document.getElementById('closePageNote');
+
+      if (isMobileDevice && openMomEaseButton) {
+        openMomEaseButton.style.display = 'flex';
+
+        if (closePageNote) {
+          closePageNote.textContent =
+            'Tap Open MomEase to return to the app, or safely close this page.';
+        }
+      }
+    });
+  </script>
 
 </body>
 </html>

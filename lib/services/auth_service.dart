@@ -11,7 +11,7 @@ class AuthService {
   // ===============================================================
 
   static const String _emailVerificationRedirect =
-      'io.momease.app://login-callback/';
+      'https://momease-email-verification.kyooi-pb22.workers.dev/email-verified.html';
 
   // ===============================================================
   // TIMEOUT
@@ -45,8 +45,10 @@ class AuthService {
   /// record inside public.user_accounts.
   ///
   /// After registration, Supabase sends an email verification link.
-  /// Once the user confirms the email, the verification callback
-  /// redirects to the MomEase mobile application.
+  ///
+  /// Once the user confirms the email, Supabase redirects to the
+  /// MomEase email verification web page. From there, the user can
+  /// open the MomEase mobile application through the app deep link.
   Future<AuthResponse> registerPregnantWoman({
     required String fullName,
     required String email,
