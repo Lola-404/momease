@@ -1,80 +1,123 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import 'package:flutter/services.dart';
 
 import '../../models/address_suggestion.dart';
+
 import '../../utils/app_styles.dart';
+
 import '../../widgets/address_autocomplete_field.dart';
+
+import '../../widgets/error_dialog.dart';
+
+import '../../widgets/snackbar.dart';
+
+import '../../widgets/success_dialog.dart';
+
 import '../terms_privacy_screen.dart';
+
 import '../../services/partnership_service.dart';
 
 class ProviderRegisterScreen extends StatefulWidget {
   const ProviderRegisterScreen({super.key});
 
   @override
-  State<ProviderRegisterScreen> createState() =>
-      _ProviderRegisterScreenState();
+  State<ProviderRegisterScreen> createState() => _ProviderRegisterScreenState();
 }
 
 class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
+  final PartnershipService _partnershipService = PartnershipService();
+
   // ==========================================================================
+
   // STEP
+
   // ==========================================================================
 
   int _currentStep = 0;
+
   static const int _totalSteps = 3;
 
   // ==========================================================================
+
   // FORM KEYS
+
   // ==========================================================================
 
   final GlobalKey<FormState> _centreFormKey = GlobalKey<FormState>();
+
   final GlobalKey<FormState> _contactFormKey = GlobalKey<FormState>();
 
   // ==========================================================================
+
   // CENTRE INFORMATION CONTROLLERS
+
   // ==========================================================================
 
   final TextEditingController _centreNameController = TextEditingController();
+
   final TextEditingController _addressController = TextEditingController();
+
   final TextEditingController _cityController = TextEditingController();
+
   final TextEditingController _stateController = TextEditingController();
+
   final TextEditingController _postcodeController = TextEditingController();
 
   // ==========================================================================
+
   // CONTACT INFORMATION CONTROLLERS
+
   // ==========================================================================
 
   final TextEditingController _contactNameController = TextEditingController();
+
   final TextEditingController _emailController = TextEditingController();
+
   final TextEditingController _phoneController = TextEditingController();
 
   // ==========================================================================
+
   // STATE
+
   // ==========================================================================
 
   bool _acceptedTerms = false;
+
   bool _isLoading = false;
 
   // ==========================================================================
+
   // SCROLL
+
   // ==========================================================================
 
   final ScrollController _scrollController = ScrollController();
 
   // ==========================================================================
+
   // DISPOSE
+
   // ==========================================================================
 
   @override
   void dispose() {
     _centreNameController.dispose();
+
     _addressController.dispose();
+
     _cityController.dispose();
+
     _stateController.dispose();
+
     _postcodeController.dispose();
 
     _contactNameController.dispose();
+
     _emailController.dispose();
+
     _phoneController.dispose();
 
     _scrollController.dispose();
@@ -83,15 +126,16 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // NEXT
+
   // ==========================================================================
 
   void _handleNext() {
     FocusScope.of(context).unfocus();
 
     if (_currentStep == 0) {
-      final bool valid =
-          _centreFormKey.currentState?.validate() ?? false;
+      final bool valid = _centreFormKey.currentState?.validate() ?? false;
 
       if (!valid) {
         return;
@@ -102,12 +146,12 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
       });
 
       _scrollToTop();
+
       return;
     }
 
     if (_currentStep == 1) {
-      final bool valid =
-          _contactFormKey.currentState?.validate() ?? false;
+      final bool valid = _contactFormKey.currentState?.validate() ?? false;
 
       if (!valid) {
         return;
@@ -122,7 +166,9 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // BACK
+
   // ==========================================================================
 
   void _handleBack() {
@@ -134,6 +180,7 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
       });
 
       _scrollToTop();
+
       return;
     }
 
@@ -141,7 +188,9 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // EDIT STEP
+
   // ==========================================================================
 
   void _goToStep(int step) {
@@ -157,7 +206,9 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // ADDRESS SELECTION
+
   // ==========================================================================
 
   void _handleAddressSelected(AddressSuggestion suggestion) {
@@ -167,13 +218,17 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
           : suggestion.displayName;
 
       _cityController.text = suggestion.city;
+
       _stateController.text = suggestion.state;
+
       _postcodeController.text = suggestion.postcode;
     });
   }
 
   // ==========================================================================
+
   // SCROLL TO TOP
+
   // ==========================================================================
 
   void _scrollToTop() {
@@ -184,21 +239,28 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
       _scrollController.animateTo(
         0,
+
         duration: const Duration(milliseconds: 250),
+
         curve: Curves.easeOut,
       );
     });
   }
 
   // ==========================================================================
+
   // BUILD COMPLETE ADDRESS
+
   // ==========================================================================
 
   String _buildCompleteAddress() {
     final List<String> parts = <String>[
       _addressController.text.trim(),
+
       _cityController.text.trim(),
+
       _stateController.text.trim(),
+
       _postcodeController.text.trim(),
     ].where((String value) => value.isNotEmpty).toList();
 
@@ -206,7 +268,9 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // SUBMIT PARTNERSHIP APPLICATION
+
   // ==========================================================================
 
   Future<void> _handleSubmitApplication() async {
@@ -217,8 +281,13 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
     }
 
     if (!_acceptedTerms) {
-      _showMessage(
-        'Please agree to the Terms & Privacy Policy.',
+      debugPrint(
+        '[ProviderRegisterScreen] Submission blocked: terms not accepted.',
+      );
+
+      MomEaseSnackBar.showError(
+        context,
+        message: 'Please agree to the Terms & Privacy Policy.',
       );
       return;
     }
@@ -228,43 +297,6 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
     });
 
     try {
-      // ======================================================================
-      // PARTNERSHIP APPLICATION FLOW
-      //
-      // ProviderRegisterScreen
-      //          ↓
-      // PartnershipService
-      //          ↓
-      // Supabase RPC
-      // submit_partnership_application()
-      //          ↓
-      // partnership_applications
-      // status = pending
-      //
-      // IMPORTANT:
-      //
-      // No Supabase Auth account is created at this stage.
-      // No password is collected or stored at this stage.
-      //
-      // The application stores:
-      //
-      // centre_name
-      // centre_address
-      // contact_person
-      // contact_email
-      // contact_number
-      // status = pending
-      //
-      // After Clinic Admin approval:
-      //
-      // 1. A confinement_provider account will be created.
-      // 2. The provider will receive an email.
-      // 3. The provider will set their password for the first time.
-      // 4. The provider can then log in to MomEase.
-      //
-      // Passwords must only be handled by Supabase Auth.
-      // ======================================================================
-
       final String centreName = _centreNameController.text.trim();
       final String centreAddress = _buildCompleteAddress();
       final String contactPerson = _contactNameController.text.trim();
@@ -272,49 +304,59 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
       final String contactNumber = _phoneController.text.trim();
 
       debugPrint(
-        '[ProviderRegisterScreen] Partnership application prepared.',
-      );
-      debugPrint(
-        '[ProviderRegisterScreen] Centre: $centreName',
-      );
-      debugPrint(
-        '[ProviderRegisterScreen] Contact email: $contactEmail',
+        '[ProviderRegisterScreen] Starting partnership application submission.',
       );
 
-      // TODO:
-      // Connect these values to PartnershipService in the next step.
-      //
-      // await PartnershipService().submitApplication(
-      //   centreName: centreName,
-      //   centreAddress: centreAddress,
-      //   contactPerson: contactPerson,
-      //   contactEmail: contactEmail,
-      //   contactNumber: contactNumber,
-      // );
+      final int applicationId = await _partnershipService.submitApplication(
+        centreName: centreName,
+        centreAddress: centreAddress,
+        contactPerson: contactPerson,
+        contactEmail: contactEmail,
+        contactNumber: contactNumber,
+      );
 
-      await Future<void>.delayed(
-        const Duration(milliseconds: 350),
+      debugPrint(
+        '[ProviderRegisterScreen] Partnership application submitted successfully. '
+        'Application ID: $applicationId',
       );
 
       if (!mounted) {
         return;
       }
 
-      _showMessage(
-        'Partnership application is ready to be connected to Supabase.',
+      await MomEaseSuccessDialog.show(
+        context,
+        title: 'Application Submitted!',
+        message:
+            'Your partnership application has been submitted successfully and is now pending review. '
+            'If approved, you will receive an email to set up your MomEase account and create your password.',
+        buttonText: 'OK',
       );
+
+      if (!mounted) {
+        return;
+      }
 
       debugPrint(
-        '[ProviderRegisterScreen] Partnership application flow completed.',
+        '[ProviderRegisterScreen] Returning to login after successful submission.',
       );
 
-      // These variables are intentionally prepared for the service layer.
-      // ignore: unnecessary_statements
-      centreAddress;
-      // ignore: unnecessary_statements
-      contactPerson;
-      // ignore: unnecessary_statements
-      contactNumber;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } on TimeoutException catch (error, stackTrace) {
+      debugPrint(
+        '[ProviderRegisterScreen] Partnership application timed out: $error',
+      );
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted) {
+        return;
+      }
+
+      await MomEaseErrorDialog.show(
+        context,
+        message:
+            'The request took too long. Please check your internet connection and try again.',
+      );
     } catch (error, stackTrace) {
       debugPrint(
         '[ProviderRegisterScreen] Partnership application failed: $error',
@@ -325,8 +367,10 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
         return;
       }
 
-      _showMessage(
-        'Unable to submit the partnership application. Please try again.',
+      await MomEaseErrorDialog.show(
+        context,
+        message:
+            'Unable to submit your partnership application. Please try again.',
       );
     } finally {
       if (mounted) {
@@ -336,24 +380,10 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
       }
     }
   }
-
-  // ==========================================================================
-  // MESSAGE
   // ==========================================================================
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-  }
-
-  // ==========================================================================
   // VALIDATORS
+
   // ==========================================================================
 
   String? _requiredValidator(String? value, String fieldName) {
@@ -378,10 +408,7 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
     return null;
   }
 
-  String? _validateLocationName(
-    String? value,
-    String fieldName,
-  ) {
+  String? _validateLocationName(String? value, String fieldName) {
     final String text = value?.trim() ?? '';
 
     if (text.isEmpty) {
@@ -420,7 +447,7 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
       return 'Please enter contact email.';
     }
 
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\\.[^@\s]+$').hasMatch(email)) {
       return 'Please enter a valid email address.';
     }
 
@@ -476,24 +503,29 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // BUILD
+
   // ==========================================================================
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
+
       resizeToAvoidBottomInset: true,
+
       body: LayoutBuilder(
         builder: (context, constraints) {
           final double screenWidth = constraints.maxWidth;
+
           final double screenHeight = constraints.maxHeight;
 
           final bool compactHeight = screenHeight < 850;
 
-          final double horizontalPadding =
-              (screenWidth * 0.06).clamp(
+          final double horizontalPadding = (screenWidth * 0.06).clamp(
             20.0,
+
             30.0,
           );
 
@@ -501,109 +533,119 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
               ? AppStyles.authMaxWidth
               : screenWidth;
 
-          final double logoWidth =
-              (screenWidth * 0.48).clamp(170.0, 215.0);
+          final double logoWidth = (screenWidth * 0.48).clamp(170.0, 215.0);
 
-          final double bunnyWidth =
-              (screenWidth * 0.25).clamp(82.0, 112.0);
+          final double bunnyWidth = (screenWidth * 0.25).clamp(82.0, 112.0);
 
           return Stack(
             fit: StackFit.expand,
+
             children: [
               // ==============================================================
-              // BACKGROUND
-              // ==============================================================
 
+              // BACKGROUND
+
+              // ==============================================================
               Positioned.fill(
                 child: Image.asset(
                   'assets/images/auth_background.png',
+
                   fit: BoxFit.cover,
+
                   alignment: Alignment.center,
                 ),
               ),
 
               // ==============================================================
-              // CONTENT
-              // ==============================================================
 
+              // CONTENT
+
+              // ==============================================================
               SafeArea(
                 child: LayoutBuilder(
                   builder: (context, safeConstraints) {
-                    final double availableHeight =
-                        safeConstraints.maxHeight;
+                    final double availableHeight = safeConstraints.maxHeight;
 
                     return SingleChildScrollView(
                       controller: _scrollController,
+
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
+
                       physics: const ClampingScrollPhysics(),
+
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: availableHeight,
-                        ),
+                        constraints: BoxConstraints(minHeight: availableHeight),
+
                         child: Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: horizontalPadding,
                           ),
+
                           child: Center(
                             child: ConstrainedBox(
                               constraints: BoxConstraints(
                                 maxWidth: contentMaxWidth,
                               ),
+
                               child: Padding(
                                 padding: EdgeInsets.only(
                                   top: compactHeight ? 16 : 22,
+
                                   bottom: 28,
                                 ),
+
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+
                                   children: [
                                     // ========================================
-                                    // LOGO
-                                    // ========================================
 
+                                    // LOGO
+
+                                    // ========================================
                                     Center(
                                       child: Image.asset(
                                         'assets/images/momease_logo.png',
+
                                         width: logoWidth,
+
                                         fit: BoxFit.contain,
                                       ),
                                     ),
 
-                                    SizedBox(
-                                      height: compactHeight ? 5 : 9,
-                                    ),
+                                    SizedBox(height: compactHeight ? 5 : 9),
 
                                     // ========================================
+
                                     // HEADER
-                                    // ========================================
 
-                                    _buildHeader(
-                                      bunnyWidth: bunnyWidth,
-                                    ),
+                                    // ========================================
+                                    _buildHeader(bunnyWidth: bunnyWidth),
 
                                     const SizedBox(height: 12),
 
                                     // ========================================
-                                    // STEP INDICATOR
-                                    // ========================================
 
+                                    // STEP INDICATOR
+
+                                    // ========================================
                                     _buildStepIndicator(),
 
-                                    SizedBox(
-                                      height: compactHeight ? 16 : 20,
-                                    ),
+                                    SizedBox(height: compactHeight ? 16 : 20),
 
                                     // ========================================
+
                                     // CURRENT STEP
-                                    // ========================================
 
+                                    // ========================================
                                     AnimatedSwitcher(
                                       duration: const Duration(
                                         milliseconds: 220,
                                       ),
+
                                       child: _buildCurrentStep(
                                         compactHeight: compactHeight,
                                       ),
@@ -627,44 +669,49 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // HEADER
+
   // ==========================================================================
 
-  Widget _buildHeader({
-    required double bunnyWidth,
-  }) {
+  Widget _buildHeader({required double bunnyWidth}) {
     return SizedBox(
       height: 108,
+
       child: Stack(
         clipBehavior: Clip.none,
+
         children: [
           Align(
             alignment: Alignment.centerLeft,
+
             child: Padding(
-              padding: EdgeInsets.only(
-                right: bunnyWidth * 0.80,
-              ),
+              padding: EdgeInsets.only(right: bunnyWidth * 0.80),
+
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+
+                crossAxisAlignment: CrossAxisAlignment.start,
+
                 children: [
                   FittedBox(
                     fit: BoxFit.scaleDown,
+
                     alignment: Alignment.centerLeft,
+
                     child: RichText(
                       maxLines: 1,
+
                       text: TextSpan(
                         style: AppStyles.pageTitleNavy,
+
                         children: [
-                          const TextSpan(
-                            text: 'Partner with ',
-                          ),
+                          const TextSpan(text: 'Partner with '),
+
                           TextSpan(
                             text: 'MomEase',
-                            style: TextStyle(
-                              color: AppStyles.pink,
-                            ),
+
+                            style: TextStyle(color: AppStyles.pink),
                           ),
                         ],
                       ),
@@ -675,10 +722,14 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
                   const FittedBox(
                     fit: BoxFit.scaleDown,
+
                     alignment: Alignment.centerLeft,
+
                     child: Text(
                       'Register your recovery centre with MomEase ♥',
+
                       maxLines: 1,
+
                       style: AppStyles.pageSubtitle,
                     ),
                   ),
@@ -689,10 +740,14 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
           Positioned(
             right: 0,
+
             bottom: 0,
+
             child: Image.asset(
               'assets/images/bunny_with_note.png',
+
               width: bunnyWidth,
+
               fit: BoxFit.contain,
             ),
           ),
@@ -702,18 +757,17 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // STEP INDICATOR
+
   // ==========================================================================
 
   Widget _buildStepIndicator() {
-    const List<String> labels = <String>[
-      'Centre',
-      'Contact',
-      'Review',
-    ];
+    const List<String> labels = <String>['Centre', 'Contact', 'Review'];
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
+
       children: [
         for (int i = 0; i < _totalSteps; i++) ...[
           Expanded(
@@ -725,6 +779,7 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
                       Expanded(
                         child: Container(
                           height: 2,
+
                           color: i <= _currentStep
                               ? AppStyles.pink
                               : AppStyles.softPurple,
@@ -737,6 +792,7 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
                       Expanded(
                         child: Container(
                           height: 2,
+
                           color: i < _currentStep
                               ? AppStyles.pink
                               : AppStyles.softPurple,
@@ -749,8 +805,11 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
                 Text(
                   labels[i],
+
                   textAlign: TextAlign.center,
+
                   maxLines: 1,
+
                   style: i == _currentStep
                       ? AppStyles.stepLabelActive
                       : AppStyles.stepLabel,
@@ -765,43 +824,44 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
   Widget _buildStepCircle(int index) {
     final bool completed = index < _currentStep;
+
     final bool active = index == _currentStep;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
+
       width: 29,
+
       height: 29,
+
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: completed || active
-            ? AppStyles.pink
-            : Colors.white,
+
+        color: completed || active ? AppStyles.pink : Colors.white,
+
         border: Border.all(
-          color: completed || active
-              ? AppStyles.pink
-              : AppStyles.softPurple,
+          color: completed || active ? AppStyles.pink : AppStyles.softPurple,
+
           width: 1.3,
         ),
+
         boxShadow: active
             ? [
                 BoxShadow(
-                  color: AppStyles.pink.withValues(
-                    alpha: 0.15,
-                  ),
+                  color: AppStyles.pink.withValues(alpha: 0.15),
+
                   blurRadius: 7,
                 ),
               ]
             : null,
       ),
+
       child: Center(
         child: completed
-            ? const Icon(
-                Icons.check_rounded,
-                color: Colors.white,
-                size: 17,
-              )
+            ? const Icon(Icons.check_rounded, color: Colors.white, size: 17)
             : Text(
                 '${index + 1}',
+
                 style: active
                     ? AppStyles.stepNumberActive
                     : AppStyles.stepNumber,
@@ -811,28 +871,31 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // CURRENT STEP
+
   // ==========================================================================
 
-  Widget _buildCurrentStep({
-    required bool compactHeight,
-  }) {
+  Widget _buildCurrentStep({required bool compactHeight}) {
     switch (_currentStep) {
       case 0:
         return _buildCentreStep(
           key: const ValueKey('centre'),
+
           compactHeight: compactHeight,
         );
 
       case 1:
         return _buildContactStep(
           key: const ValueKey('contact'),
+
           compactHeight: compactHeight,
         );
 
       case 2:
         return _buildReviewStep(
           key: const ValueKey('review'),
+
           compactHeight: compactHeight,
         );
 
@@ -842,25 +905,27 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // STEP 1 - CENTRE INFORMATION
+
   // ==========================================================================
 
-  Widget _buildCentreStep({
-    required Key key,
-    required bool compactHeight,
-  }) {
+  Widget _buildCentreStep({required Key key, required bool compactHeight}) {
     final double gap = compactHeight ? 11 : 14;
 
     return Form(
       key: _centreFormKey,
+
       child: Column(
         key: key,
+
         crossAxisAlignment: CrossAxisAlignment.start,
+
         children: [
           _buildSectionTitle(
             title: 'Centre Information',
-            subtitle:
-                'Tell us about your recovery centre.',
+
+            subtitle: 'Tell us about your recovery centre.',
           ),
 
           SizedBox(height: gap),
@@ -871,9 +936,13 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
           _buildTextField(
             controller: _centreNameController,
+
             hintText: 'Enter centre name',
+
             icon: Icons.apartment_rounded,
+
             textInputAction: TextInputAction.next,
+
             validator: _validateCentreName,
           ),
 
@@ -881,11 +950,12 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
           AddressAutocompleteField(
             controller: _addressController,
+
             hintText: 'Search for centre address',
-            validator: (value) => _requiredValidator(
-              value,
-              'your centre address',
-            ),
+
+            validator: (value) =>
+                _requiredValidator(value, 'your centre address'),
+
             onSelected: _handleAddressSelected,
           ),
 
@@ -893,11 +963,12 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
+
             children: [
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+
                   children: [
                     _buildLabel('City'),
 
@@ -905,16 +976,15 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
                     _buildTextField(
                       controller: _cityController,
+
                       hintText: 'City',
-                      icon:
-                          Icons.location_city_outlined,
-                      textInputAction:
-                          TextInputAction.next,
+
+                      icon: Icons.location_city_outlined,
+
+                      textInputAction: TextInputAction.next,
+
                       validator: (value) =>
-                          _validateLocationName(
-                        value,
-                        'City',
-                      ),
+                          _validateLocationName(value, 'City'),
                     ),
                   ],
                 ),
@@ -924,8 +994,8 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+
                   children: [
                     _buildLabel('State'),
 
@@ -933,15 +1003,15 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
                     _buildTextField(
                       controller: _stateController,
+
                       hintText: 'State',
+
                       icon: Icons.map_outlined,
-                      textInputAction:
-                          TextInputAction.next,
+
+                      textInputAction: TextInputAction.next,
+
                       validator: (value) =>
-                          _validateLocationName(
-                        value,
-                        'State',
-                      ),
+                          _validateLocationName(value, 'State'),
                     ),
                   ],
                 ),
@@ -957,25 +1027,27 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
           _buildTextField(
             controller: _postcodeController,
+
             hintText: 'Enter postcode',
-            icon:
-                Icons.markunread_mailbox_outlined,
+
+            icon: Icons.markunread_mailbox_outlined,
+
             keyboardType: TextInputType.number,
+
             textInputAction: TextInputAction.done,
+
             validator: _validatePostcode,
-            inputFormatters:
-                <TextInputFormatter>[
+
+            inputFormatters: <TextInputFormatter>[
               FilteringTextInputFormatter.digitsOnly,
+
               LengthLimitingTextInputFormatter(6),
             ],
           ),
 
           const SizedBox(height: 22),
 
-          _buildPrimaryButton(
-            text: 'Next',
-            onPressed: _handleNext,
-          ),
+          _buildPrimaryButton(text: 'Next', onPressed: _handleNext),
 
           const SizedBox(height: 6),
 
@@ -986,25 +1058,27 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // STEP 2 - CONTACT INFORMATION
+
   // ==========================================================================
 
-  Widget _buildContactStep({
-    required Key key,
-    required bool compactHeight,
-  }) {
+  Widget _buildContactStep({required Key key, required bool compactHeight}) {
     final double gap = compactHeight ? 11 : 14;
 
     return Form(
       key: _contactFormKey,
+
       child: Column(
         key: key,
+
         crossAxisAlignment: CrossAxisAlignment.start,
+
         children: [
           _buildSectionTitle(
             title: 'Contact Information',
-            subtitle:
-                'Provide your centre contact details.',
+
+            subtitle: 'Provide your centre contact details.',
           ),
 
           SizedBox(height: gap),
@@ -1015,16 +1089,19 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
           _buildTextField(
             controller: _contactNameController,
+
             hintText: 'Enter contact person name',
+
             icon: Icons.person_outline_rounded,
+
             keyboardType: TextInputType.name,
+
             textInputAction: TextInputAction.next,
+
             validator: _validateContactName,
-            inputFormatters:
-                <TextInputFormatter>[
-              FilteringTextInputFormatter.allow(
-                RegExp(r'[A-Za-z ]'),
-              ),
+
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z ]')),
             ],
           ),
 
@@ -1036,11 +1113,15 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
           _buildTextField(
             controller: _emailController,
+
             hintText: 'Enter contact email',
+
             icon: Icons.mail_outline_rounded,
-            keyboardType:
-                TextInputType.emailAddress,
+
+            keyboardType: TextInputType.emailAddress,
+
             textInputAction: TextInputAction.next,
+
             validator: _validateEmail,
           ),
 
@@ -1052,27 +1133,31 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
           _buildTextField(
             controller: _phoneController,
+
             hintText: 'Enter contact number',
+
             icon: Icons.phone_outlined,
+
             keyboardType: TextInputType.phone,
+
             textInputAction: TextInputAction.done,
+
             validator: _validatePhone,
+
             onFieldSubmitted: (_) {
               _handleNext();
             },
-            inputFormatters:
-                <TextInputFormatter>[
+
+            inputFormatters: <TextInputFormatter>[
               FilteringTextInputFormatter.digitsOnly,
+
               LengthLimitingTextInputFormatter(11),
             ],
           ),
 
           const SizedBox(height: 22),
 
-          _buildPrimaryButton(
-            text: 'Review',
-            onPressed: _handleNext,
-          ),
+          _buildPrimaryButton(text: 'Review', onPressed: _handleNext),
 
           const SizedBox(height: 6),
 
@@ -1083,104 +1168,105 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // STEP 3 - REVIEW & SUBMIT
+
   // ==========================================================================
 
-  Widget _buildReviewStep({
-    required Key key,
-    required bool compactHeight,
-  }) {
+  Widget _buildReviewStep({required Key key, required bool compactHeight}) {
     return Column(
       key: key,
+
       crossAxisAlignment: CrossAxisAlignment.start,
+
       children: [
         _buildSectionTitle(
           title: 'Review & Submit',
+
           subtitle:
               'Check your information before submitting your application.',
         ),
 
-        SizedBox(
-          height: compactHeight ? 14 : 18,
-        ),
+        SizedBox(height: compactHeight ? 14 : 18),
 
         // ====================================================================
+
         // CENTRE REVIEW
-        // ====================================================================
 
+        // ====================================================================
         _buildReviewCard(
           title: 'Centre Information',
+
           icon: Icons.apartment_rounded,
+
           onEdit: () => _goToStep(0),
+
           children: [
-            _buildReviewItem(
-              'Centre Name',
-              _centreNameController.text.trim(),
-            ),
-            _buildReviewItem(
-              'Address',
-              _addressController.text.trim(),
-            ),
-            _buildReviewItem(
-              'Location',
-              _buildLocationText(),
-            ),
+            _buildReviewItem('Centre Name', _centreNameController.text.trim()),
+
+            _buildReviewItem('Address', _addressController.text.trim()),
+
+            _buildReviewItem('Location', _buildLocationText()),
           ],
         ),
 
         const SizedBox(height: 13),
 
         // ====================================================================
-        // CONTACT REVIEW
-        // ====================================================================
 
+        // CONTACT REVIEW
+
+        // ====================================================================
         _buildReviewCard(
           title: 'Contact Information',
+
           icon: Icons.person_outline_rounded,
+
           onEdit: () => _goToStep(1),
+
           children: [
             _buildReviewItem(
               'Contact Person',
+
               _contactNameController.text.trim(),
             ),
-            _buildReviewItem(
-              'Email',
-              _emailController.text.trim(),
-            ),
-            _buildReviewItem(
-              'Contact Number',
-              _phoneController.text.trim(),
-            ),
+
+            _buildReviewItem('Email', _emailController.text.trim()),
+
+            _buildReviewItem('Contact Number', _phoneController.text.trim()),
           ],
         ),
 
         const SizedBox(height: 14),
 
         // ====================================================================
-        // APPLICATION NOTICE
-        // ====================================================================
 
+        // APPLICATION NOTICE
+
+        // ====================================================================
         _buildApplicationNotice(),
 
         const SizedBox(height: 14),
 
         // ====================================================================
-        // TERMS
-        // ====================================================================
 
+        // TERMS
+
+        // ====================================================================
         _buildTermsRow(),
 
         const SizedBox(height: 18),
 
         // ====================================================================
-        // SUBMIT APPLICATION
-        // ====================================================================
 
+        // SUBMIT APPLICATION
+
+        // ====================================================================
         _buildPrimaryButton(
           text: 'Submit Application',
-          onPressed: _isLoading
-              ? null
-              : _handleSubmitApplication,
+
+          onPressed: _isLoading ? null : _handleSubmitApplication,
+
           loading: _isLoading,
         ),
 
@@ -1198,38 +1284,40 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // APPLICATION NOTICE
+
   // ==========================================================================
 
   Widget _buildApplicationNotice() {
     return Container(
       width: double.infinity,
+
       padding: const EdgeInsets.all(13),
+
       decoration: BoxDecoration(
         color: AppStyles.softPurpleBackground,
-        borderRadius:
-            BorderRadius.circular(AppStyles.cardRadius),
-        border: Border.all(
-          color:
-              AppStyles.softPurple.withValues(alpha: 0.9),
-        ),
+
+        borderRadius: BorderRadius.circular(AppStyles.cardRadius),
+
+        border: Border.all(color: AppStyles.softPurple.withValues(alpha: 0.9)),
       ),
+
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
+
         children: [
-          Icon(
-            Icons.info_outline_rounded,
-            color: AppStyles.purple,
-            size: 19,
-          ),
+          Icon(Icons.info_outline_rounded, color: AppStyles.purple, size: 19),
 
           const SizedBox(width: 9),
 
           Expanded(
             child: Text(
               'After approval, you will receive an email to set up your MomEase account and create your password.',
+
               style: AppStyles.helperText.copyWith(
                 color: AppStyles.navy,
+
                 height: 1.4,
               ),
             ),
@@ -1240,135 +1328,145 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // SECTION TITLE
+
   // ==========================================================================
 
-  Widget _buildSectionTitle({
-    required String title,
-    required String subtitle,
-  }) {
+  Widget _buildSectionTitle({required String title, required String subtitle}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+
       children: [
-        Text(
-          title,
-          style: AppStyles.sectionTitle,
-        ),
+        Text(title, style: AppStyles.sectionTitle),
+
         const SizedBox(height: 4),
-        Text(
-          subtitle,
-          style: AppStyles.sectionSubtitle,
-        ),
+
+        Text(subtitle, style: AppStyles.sectionSubtitle),
       ],
     );
   }
 
   // ==========================================================================
+
   // LABEL
+
   // ==========================================================================
 
   Widget _buildLabel(String text) {
-    return Text(
-      text,
-      style: AppStyles.inputLabel,
-    );
+    return Text(text, style: AppStyles.inputLabel);
   }
 
   // ==========================================================================
+
   // TEXT FIELD
+
   // ==========================================================================
 
   Widget _buildTextField({
     required TextEditingController controller,
+
     required String hintText,
+
     required IconData icon,
+
     required String? Function(String?) validator,
+
     TextInputType? keyboardType,
+
     TextInputAction? textInputAction,
+
     ValueChanged<String>? onFieldSubmitted,
+
     List<TextInputFormatter>? inputFormatters,
   }) {
     return TextFormField(
       controller: controller,
+
       validator: validator,
+
       keyboardType: keyboardType,
+
       textInputAction: textInputAction,
+
       onFieldSubmitted: onFieldSubmitted,
+
       inputFormatters: inputFormatters,
+
       autocorrect: false,
+
       enableSuggestions: true,
+
       style: AppStyles.inputText,
+
       decoration: AppStyles.inputDecoration(
         hintText: hintText,
+
         prefixIcon: icon,
       ),
     );
   }
 
   // ==========================================================================
+
   // REVIEW CARD
+
   // ==========================================================================
 
   Widget _buildReviewCard({
     required String title,
+
     required IconData icon,
+
     required VoidCallback onEdit,
+
     required List<Widget> children,
   }) {
     return Container(
       width: double.infinity,
+
       padding: const EdgeInsets.all(15),
+
       decoration: BoxDecoration(
-        color: Colors.white.withValues(
-          alpha: 0.72,
-        ),
-        borderRadius:
-            BorderRadius.circular(AppStyles.cardRadius),
+        color: Colors.white.withValues(alpha: 0.72),
+
+        borderRadius: BorderRadius.circular(AppStyles.cardRadius),
+
         border: Border.all(
-          color: AppStyles.fieldBorder.withValues(
-            alpha: 0.85,
-          ),
+          color: AppStyles.fieldBorder.withValues(alpha: 0.85),
         ),
       ),
+
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+
         children: [
           Row(
             children: [
               Container(
                 width: 34,
+
                 height: 34,
+
                 decoration: BoxDecoration(
-                  color:
-                      AppStyles.softPinkBackground,
-                  borderRadius:
-                      BorderRadius.circular(10),
+                  color: AppStyles.softPinkBackground,
+
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(
-                  icon,
-                  color: AppStyles.pink,
-                  size: 19,
-                ),
+
+                child: Icon(icon, color: AppStyles.pink, size: 19),
               ),
 
               const SizedBox(width: 10),
 
-              Expanded(
-                child: Text(
-                  title,
-                  style:
-                      AppStyles.reviewCardTitle,
-                ),
-              ),
+              Expanded(child: Text(title, style: AppStyles.reviewCardTitle)),
 
               TextButton(
                 onPressed: onEdit,
-                style:
-                    AppStyles.textButtonStyle(),
-                child: const Text(
-                  'Edit',
-                  style: AppStyles.textButton,
-                ),
+
+                style: AppStyles.textButtonStyle(),
+
+                child: const Text('Edit', style: AppStyles.textButton),
               ),
             ],
           ),
@@ -1381,37 +1479,25 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
     );
   }
 
-  Widget _buildReviewItem(
-    String label,
-    String value,
-  ) {
-    final String displayValue =
-        value.trim().isEmpty ? '-' : value.trim();
+  Widget _buildReviewItem(String label, String value) {
+    final String displayValue = value.trim().isEmpty ? '-' : value.trim();
 
     return Padding(
-      padding: const EdgeInsets.only(
-        bottom: 9,
-      ),
+      padding: const EdgeInsets.only(bottom: 9),
+
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
+
         children: [
           SizedBox(
             width: 105,
-            child: Text(
-              label,
-              style: AppStyles.reviewLabel,
-            ),
+
+            child: Text(label, style: AppStyles.reviewLabel),
           ),
 
           const SizedBox(width: 7),
 
-          Expanded(
-            child: Text(
-              displayValue,
-              style: AppStyles.reviewValue,
-            ),
-          ),
+          Expanded(child: Text(displayValue, style: AppStyles.reviewValue)),
         ],
       ),
     );
@@ -1420,7 +1506,9 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   String _buildLocationText() {
     final List<String> parts = <String>[
       _cityController.text.trim(),
+
       _stateController.text.trim(),
+
       _postcodeController.text.trim(),
     ].where((String value) => value.isNotEmpty).toList();
 
@@ -1432,35 +1520,41 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // TERMS
+
   // ==========================================================================
 
   Widget _buildTermsRow() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
+
       children: [
         SizedBox(
           width: 26,
+
           height: 26,
+
           child: Checkbox(
             value: _acceptedTerms,
+
             onChanged: (value) {
               setState(() {
                 _acceptedTerms = value ?? false;
               });
             },
+
             activeColor: AppStyles.pink,
+
             checkColor: Colors.white,
-            side: const BorderSide(
-              color: Color(0xFFFF9BC4),
-              width: 1.2,
-            ),
+
+            side: const BorderSide(color: Color(0xFFFF9BC4), width: 1.2),
+
             shape: RoundedRectangleBorder(
-              borderRadius:
-                  BorderRadius.circular(3),
+              borderRadius: BorderRadius.circular(3),
             ),
-            materialTapTargetSize:
-                MaterialTapTargetSize.shrinkWrap,
+
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
         ),
 
@@ -1468,41 +1562,40 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
 
         Expanded(
           child: Wrap(
-            crossAxisAlignment:
-                WrapCrossAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+
             spacing: 3,
+
             children: [
-              const Text(
-                'I agree to the',
-                style: AppStyles.termsText,
-              ),
+              const Text('I agree to the', style: AppStyles.termsText),
 
               InkWell(
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (context) =>
-                          const TermsPrivacyScreen(),
+                      builder: (context) => const TermsPrivacyScreen(),
                     ),
                   );
                 },
-                borderRadius:
-                    BorderRadius.circular(6),
+
+                borderRadius: BorderRadius.circular(6),
+
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(
+                  padding: const EdgeInsets.symmetric(
                     horizontal: 2,
+
                     vertical: 3,
                   ),
+
                   child: Text(
                     'Terms & Privacy Policy',
-                    style:
-                        AppStyles.textButton.copyWith(
+
+                    style: AppStyles.textButton.copyWith(
                       color: AppStyles.purple,
-                      decoration:
-                          TextDecoration.underline,
-                      decorationColor:
-                          AppStyles.purple,
+
+                      decoration: TextDecoration.underline,
+
+                      decorationColor: AppStyles.purple,
                     ),
                   ),
                 ),
@@ -1515,58 +1608,65 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // PRIMARY BUTTON
+
   // ==========================================================================
 
   Widget _buildPrimaryButton({
     required String text,
+
     required VoidCallback? onPressed,
+
     bool loading = false,
   }) {
     return SizedBox(
       width: double.infinity,
+
       height: AppStyles.primaryButtonHeight,
+
       child: DecoratedBox(
-        decoration:
-            AppStyles.primaryButtonDecoration(),
+        decoration: AppStyles.primaryButtonDecoration(),
+
         child: ElevatedButton(
           onPressed: onPressed,
-          style:
-              AppStyles.primaryButtonStyle(),
+
+          style: AppStyles.primaryButtonStyle(),
+
           child: loading
               ? const SizedBox(
                   width: 20,
+
                   height: 20,
-                  child:
-                      CircularProgressIndicator(
+
+                  child: CircularProgressIndicator(
                     strokeWidth: 2.2,
+
                     color: Colors.white,
                   ),
                 )
-              : Text(
-                  text,
-                  style:
-                      AppStyles.primaryButtonText,
-                ),
+              : Text(text, style: AppStyles.primaryButtonText),
         ),
       ),
     );
   }
 
   // ==========================================================================
+
   // BACK BUTTON
+
   // ==========================================================================
 
   Widget _buildBackButton() {
     return Center(
       child: TextButton(
-        onPressed:
-            _isLoading ? null : _handleBack,
+        onPressed: _isLoading ? null : _handleBack,
+
         style: AppStyles.textButtonStyle(),
+
         child: Text(
-          _currentStep == 0
-              ? 'Back'
-              : 'Previous',
+          _currentStep == 0 ? 'Back' : 'Previous',
+
           style: AppStyles.textButton,
         ),
       ),
@@ -1574,39 +1674,34 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
   }
 
   // ==========================================================================
+
   // LOGIN ROW
+
   // ==========================================================================
 
   Widget _buildLoginRow() {
     return Center(
       child: Wrap(
         alignment: WrapAlignment.center,
-        crossAxisAlignment:
-            WrapCrossAlignment.center,
+
+        crossAxisAlignment: WrapCrossAlignment.center,
+
         spacing: 4,
+
         children: [
-          const Text(
-            'Already have an account?',
-            style: AppStyles.bottomText,
-          ),
+          const Text('Already have an account?', style: AppStyles.bottomText),
 
           InkWell(
             onTap: () {
-              Navigator.of(context).popUntil(
-                (route) => route.isFirst,
-              );
+              Navigator.of(context).popUntil((route) => route.isFirst);
             },
-            borderRadius:
-                BorderRadius.circular(8),
+
+            borderRadius: BorderRadius.circular(8),
+
             child: const Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 2,
-                vertical: 5,
-              ),
-              child: Text(
-                'Log In',
-                style: AppStyles.bottomAction,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+
+              child: Text('Log In', style: AppStyles.bottomAction),
             ),
           ),
         ],

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../utils/app_styles.dart';
 
 import '../home/pregnant_home_screen.dart';
+import '../home/clinic_admin_home_screen.dart';
+
 import 'forgot_password_screen.dart';
 import 'role_selection_screen.dart';
+
 import '../../widgets/snackbar.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -123,25 +127,12 @@ class _LoginScreenState extends State<LoginScreen> {
       // ======================================================================
       // LOGIN SUCCESS
       // ======================================================================
-      //
-      // Current MomEase implementation:
-      //
-      // Verified Pregnant Woman
-      //        ↓
-      // Supabase Login
-      //        ↓
-      // AuthController
-      //        ↓
-      // PregnantHomeScreen
-      //
-      // Caregiver and Confinement Provider role-based routing
-      // will be connected when their Home pages are implemented.
-      // ======================================================================
 
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (context) => const PregnantHomeScreen()),
-        (route) => false,
+      debugPrint(
+        '[LoginScreen] Authentication successful. Resolving account role.',
       );
+
+      await _navigateAfterLogin();
     } catch (error) {
       if (!mounted) {
         return;
@@ -155,6 +146,73 @@ class _LoginScreenState extends State<LoginScreen> {
         });
       }
     }
+  }
+
+  // ==========================================================================
+  // ROLE-BASED NAVIGATION
+  // ==========================================================================
+
+  Future<void> _navigateAfterLogin() async {
+    debugPrint('[LoginScreen] Checking user role after successful login.');
+
+    final User? user = Supabase.instance.client.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('Unable to identify the logged-in user.');
+    }
+
+    final Map<String, dynamic> account = await Supabase.instance.client
+        .from('user_accounts')
+        .select('role, status')
+        .eq('user_id', user.id)
+        .single();
+
+    final String role = account['role']?.toString().trim().toLowerCase() ?? '';
+
+    final String status =
+        account['status']?.toString().trim().toLowerCase() ?? '';
+
+    debugPrint('[LoginScreen] Account role resolved: $role | status: $status');
+
+    if (status != 'active') {
+      await Supabase.instance.client.auth.signOut();
+
+      throw Exception(
+        'Your account is not active. Please contact MomEase support.',
+      );
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    Widget destination;
+
+    switch (role) {
+      case 'clinic_admin':
+        destination = const ClinicAdminHomeScreen();
+        break;
+
+      case 'pregnant_woman':
+        destination = const PregnantHomeScreen();
+        break;
+
+      default:
+        await Supabase.instance.client.auth.signOut();
+
+        throw Exception('This account role is not available yet.');
+    }
+
+    debugPrint('[LoginScreen] Navigating user to ${destination.runtimeType}.');
+
+    if (!mounted) {
+      return;
+    }
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (context) => destination),
+      (route) => false,
+    );
   }
 
   // ==========================================================================
