@@ -297,4 +297,109 @@ class AuthService {
       rethrow;
     }
   }
+
+  // ===============================================================
+  // PROVIDER ACCOUNT ACTIVATION
+  // ===============================================================
+
+  /// Activate an invited Confinement Provider account.
+  ///
+  /// Call this only after the Provider successfully sets a password.
+  ///
+  /// Edge Function:
+  /// complete-provider-onboarding
+  ///
+  /// The backend activates:
+  /// - public.user_accounts
+  /// - public.confinement_centres
+  Future<void> activateProviderAccount() async {
+    debugPrint('[AUTH] Provider account activation started.');
+
+    try {
+      // -----------------------------------------------------------
+      // CHECK AUTHENTICATED SESSION
+      // -----------------------------------------------------------
+
+      final Session? session = _supabase.auth.currentSession;
+
+      if (session == null) {
+        debugPrint(
+          '[AUTH] Provider activation denied: no authenticated session.',
+        );
+
+        throw const AuthException(
+          'Your invitation session has expired. '
+          'Please open your invitation email again.',
+        );
+      }
+
+      // -----------------------------------------------------------
+      // CALL SUPABASE EDGE FUNCTION
+      // -----------------------------------------------------------
+
+      debugPrint('[AUTH] Calling complete-provider-onboarding Edge Function.');
+
+      final FunctionResponse response = await _supabase.functions
+          .invoke(
+            'complete-provider-onboarding',
+            headers: {'Authorization': 'Bearer ${session.accessToken}'},
+          )
+          .timeout(_authRequestTimeout);
+
+      // -----------------------------------------------------------
+      // VALIDATE RESPONSE
+      // -----------------------------------------------------------
+
+      if (response.status < 200 || response.status >= 300) {
+        debugPrint(
+          '[AUTH] Provider activation failed. '
+          'HTTP status: ${response.status}',
+        );
+
+        throw const AuthException(
+          'Unable to activate your Provider account. '
+          'Please try again.',
+        );
+      }
+
+      final dynamic data = response.data;
+
+      if (data is! Map || data['success'] != true) {
+        debugPrint(
+          '[AUTH] Provider activation returned an unexpected response.',
+        );
+
+        throw const AuthException(
+          'Provider activation could not be confirmed. '
+          'Please try again.',
+        );
+      }
+
+      debugPrint('[AUTH] Provider account activated successfully.');
+    } on TimeoutException {
+      debugPrint(
+        '[AUTH] Provider activation timed out after '
+        '${_authRequestTimeout.inSeconds} seconds.',
+      );
+
+      rethrow;
+    } on AuthException catch (error) {
+      debugPrint('[AUTH] Provider activation auth error: ${error.message}');
+
+      rethrow;
+    } on FunctionException catch (error) {
+      debugPrint('[AUTH] Provider activation Edge Function error: $error');
+
+      rethrow;
+    } catch (error, stackTrace) {
+      debugPrint('[AUTH] Unexpected Provider activation error: $error');
+
+      debugPrintStack(
+        label: '[AUTH] Provider activation stack trace',
+        stackTrace: stackTrace,
+      );
+
+      rethrow;
+    }
+  }
 }

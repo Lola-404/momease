@@ -447,7 +447,9 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
       return 'Please enter contact email.';
     }
 
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\\.[^@\s]+$').hasMatch(email)) {
+    final RegExp emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+    if (!emailRegex.hasMatch(email)) {
       return 'Please enter a valid email address.';
     }
 

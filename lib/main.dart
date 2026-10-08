@@ -1,269 +1,1089 @@
 import 'dart:async';
 
+
+
+import 'package:app_links/app_links.dart';
+
 import 'package:flutter/material.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+
+
 import 'config/supabase_config.dart';
-import 'screens/auth/email_verified_screen.dart';
+
+
+
 import 'screens/auth/login_screen.dart';
 
+import 'screens/auth/provider_set_password_screen.dart';
+
+
+
+// ===============================================================
+
+// MAIN
+
+// ===============================================================
+
+
+
 Future<void> main() async {
+
   WidgetsFlutterBinding.ensureInitialized();
 
+
+
+  debugPrint('[APP] Initializing Supabase.');
+
+
+
   await Supabase.initialize(
+
     url: SupabaseConfig.url,
+
     publishableKey: SupabaseConfig.publishableKey,
+
   );
 
+
+
+  debugPrint('[APP] Supabase initialized successfully.');
+
+
+
   runApp(const MomEaseApp());
+
 }
+
+
+
+// ===============================================================
+
+// MOM EASE APPLICATION
+
+// ===============================================================
+
+
 
 class MomEaseApp extends StatefulWidget {
+
   const MomEaseApp({super.key});
 
+
+
   @override
+
   State<MomEaseApp> createState() => _MomEaseAppState();
+
 }
 
+
+
 class _MomEaseAppState extends State<MomEaseApp> {
-  // ===============================================================
+
+  // =============================================================
+
   // NAVIGATION
-  // ===============================================================
 
-  final GlobalKey<NavigatorState> _navigatorKey =
-      GlobalKey<NavigatorState>();
+  // =============================================================
 
-  // ===============================================================
-  // SUPABASE AUTH
-  // ===============================================================
+
+
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+
+
+  // =============================================================
+
+  // SUPABASE
+
+  // =============================================================
+
+
+
+  SupabaseClient get _supabase => Supabase.instance.client;
+
+
 
   late final StreamSubscription<AuthState> _authSubscription;
 
-  bool _emailVerificationScreenShown = false;
 
-  // ===============================================================
-  // INIT
-  // ===============================================================
+
+  // =============================================================
+
+  // APP LINKS
+
+  // =============================================================
+
+
+
+  final AppLinks _appLinks = AppLinks();
+
+
+
+  StreamSubscription<Uri>? _appLinksSubscription;
+
+
+
+  static const String _callbackScheme = 'io.momease.app';
+
+
+
+  static const String _callbackHost = 'login-callback';
+
+
+
+  static const String _providerInvitationPath = '/provider-invite';
+
+
+
+  // =============================================================
+
+  // STATE
+
+  // =============================================================
+
+
+
+  bool _providerInvitationPending = false;
+
+
+
+  bool _checkingProviderInvitation = false;
+
+
+
+  bool _providerSetPasswordScreenShown = false;
+
+
+
+  bool _providerPasswordSetupCompleted = false;
+
+  Timer? _invitationSessionTimer;
+  int _invitationAttempt = 0;
+  static const Duration _invitationWait = Duration(seconds: 12);
+
+
+
+  // =============================================================
+
+  // INITIALIZATION
+
+  // =============================================================
+
+
 
   @override
+
   void initState() {
+
     super.initState();
 
+
+
+    debugPrint('[APP] MomEase application initialized.');
+
+
+
     _listenToAuthChanges();
+
+
+
+    _initializeDeepLinks();
+
   }
 
-  // ===============================================================
-  // AUTH STATE LISTENER
-  // ===============================================================
 
-  void _listenToAuthChanges() {
-    debugPrint(
-      '[APP] Starting Supabase authentication state listener.',
-    );
 
-    _authSubscription =
-        Supabase.instance.client.auth.onAuthStateChange.listen(
-      (AuthState authState) {
-        final AuthChangeEvent event = authState.event;
-        final Session? session = authState.session;
+  // =============================================================
 
-        debugPrint(
-          '[APP] Supabase auth event received: $event',
-        );
+  // INITIALIZE DEEP LINKS
 
-        // -----------------------------------------------------------
-        // EMAIL VERIFICATION CALLBACK
-        // -----------------------------------------------------------
-        //
-        // Supabase emits userUpdated when an existing user's
-        // authentication information changes, including email
-        // confirmation in the verification flow.
-        //
-        // We additionally check emailConfirmedAt so the success
-        // screen is never shown for an unverified account.
-        //
-        // Normal password login emits signedIn, so signedIn is
-        // intentionally NOT used to show EmailVerifiedScreen.
-        // -----------------------------------------------------------
+  // =============================================================
 
-        if (event == AuthChangeEvent.userUpdated) {
-          final User? user =
-              session?.user ??
-              Supabase.instance.client.auth.currentUser;
 
-          if (user?.emailConfirmedAt != null) {
-            debugPrint(
-              '[APP] Verified email callback detected.',
-            );
 
-            _showEmailVerifiedScreen();
-          }
-        }
+  Future<void> _initializeDeepLinks() async {
+
+    debugPrint('[DEEP LINK] Initializing deep link listener.');
+
+
+
+    // Listen for links received while the app is running.
+
+    _appLinksSubscription = _appLinks.uriLinkStream.listen(
+
+      (Uri uri) {
+
+        debugPrint('[DEEP LINK] Incoming link received.');
+
+
+
+        _handleIncomingLink(uri);
+
       },
+
       onError: (Object error, StackTrace stackTrace) {
-        debugPrint(
-          '[APP] Supabase auth listener error: $error',
-        );
+
+        debugPrint('[DEEP LINK] Listener error: $error');
+
+
 
         debugPrintStack(
-          label: '[APP] Auth listener stack trace',
+
+          label: '[DEEP LINK] Listener stack trace',
+
           stackTrace: stackTrace,
+
         );
+
       },
+
     );
-  }
 
-  // ===============================================================
-  // EMAIL VERIFIED SCREEN
-  // ===============================================================
 
-  void _showEmailVerifiedScreen() {
-    if (_emailVerificationScreenShown) {
-      debugPrint(
-        '[APP] Email Verified screen already shown. '
-        'Duplicate navigation ignored.',
-      );
 
-      return;
-    }
+    // Also check whether the app was opened from a link.
 
-    _emailVerificationScreenShown = true;
+    try {
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final NavigatorState? navigator =
-          _navigatorKey.currentState;
+      final Uri? initialUri = await _appLinks.getInitialLink();
 
-      if (navigator == null) {
-        debugPrint(
-          '[APP] Navigator is not ready for '
-          'Email Verified navigation.',
-        );
 
-        _emailVerificationScreenShown = false;
-        return;
+
+      if (!mounted) return;
+
+
+
+      if (initialUri != null) {
+
+        debugPrint('[DEEP LINK] Initial launch link received.');
+
+
+
+        _handleIncomingLink(initialUri);
+
+      } else {
+
+        debugPrint('[DEEP LINK] No initial link.');
+
       }
 
-      debugPrint(
-        '[APP] Opening Email Verified screen.',
+    } catch (error, stackTrace) {
+
+      debugPrint('[DEEP LINK] Failed to read initial link: $error');
+
+
+
+      debugPrintStack(
+
+        label: '[DEEP LINK] Initial link stack trace',
+
+        stackTrace: stackTrace,
+
       );
 
-      navigator.pushAndRemoveUntil(
-        MaterialPageRoute<void>(
-          builder: (context) {
-            return EmailVerifiedScreen(
-              onContinueToLogin: _continueToLogin,
-            );
-          },
-        ),
-        (route) => false,
-      );
+    }
+
+  }
+
+
+
+  // =============================================================
+
+  // HANDLE INCOMING LINK
+
+  // =============================================================
+
+
+
+  void _handleIncomingLink(Uri uri) {
+
+    if (!mounted) return;
+
+
+
+    // Do not log full callback URLs because they may contain
+
+    // authentication tokens or authorization codes.
+
+    debugPrint(
+
+      '[DEEP LINK] Scheme: ${uri.scheme}, '
+
+      'Host: ${uri.host}, Path: ${uri.path}',
+
+    );
+
+
+
+    if (uri.scheme != _callbackScheme || uri.host != _callbackHost) {
+
+      debugPrint('[DEEP LINK] Ignored unrelated deep link.');
+
+
+
+      return;
+
+    }
+
+
+
+    // -----------------------------------------------------------
+
+    // PROVIDER INVITATION
+
+    // -----------------------------------------------------------
+
+
+
+    if (uri.path == _providerInvitationPath) {
+
+      debugPrint('[DEEP LINK] Provider invitation route detected.');
+
+
+
+      _handleProviderInvitation(uri);
+
+
+
+      return;
+
+    }
+
+
+
+    // -----------------------------------------------------------
+
+    // NORMAL AUTH CALLBACK
+
+    // -----------------------------------------------------------
+
+
+
+    debugPrint('[DEEP LINK] Normal authentication callback detected.');
+
+
+
+    // Do not show Provider Set Password here.
+
+    // Pregnant Woman email verification remains independent.
+
+  }
+
+
+
+  // =============================================================
+
+  // SUPABASE AUTH LISTENER
+
+  // =============================================================
+
+
+
+  void _listenToAuthChanges() {
+
+    debugPrint('[AUTH] Starting authentication state listener.');
+
+
+
+    _authSubscription = _supabase.auth.onAuthStateChange.listen(
+
+      (AuthState authState) {
+
+        final AuthChangeEvent event = authState.event;
+
+
+
+        final Session? session = authState.session;
+
+
+
+        debugPrint('[AUTH] Event received: $event');
+
+
+
+        // -------------------------------------------------------
+
+        // SIGNED OUT
+
+        // -------------------------------------------------------
+
+
+
+        if (event == AuthChangeEvent.signedOut) {
+
+          debugPrint('[AUTH] User signed out.');
+
+
+
+          if (!_providerPasswordSetupCompleted) {
+
+            _providerInvitationPending = false;
+
+          }
+
+
+
+          return;
+
+        }
+
+
+
+        // -------------------------------------------------------
+
+        // PROVIDER INVITATION AUTHENTICATION
+
+        // -------------------------------------------------------
+
+
+
+        if (_providerInvitationPending &&
+
+            session != null &&
+
+            (event == AuthChangeEvent.signedIn ||
+
+                event == AuthChangeEvent.initialSession ||
+
+                event == AuthChangeEvent.tokenRefreshed)) {
+
+          debugPrint('[AUTH] Session available for Provider check.');
+
+
+
+          unawaited(_checkProviderInvitationAccount());
+
+
+
+          return;
+
+        }
+
+
+
+        // -------------------------------------------------------
+
+        // USER UPDATED
+
+        // -------------------------------------------------------
+
+
+
+        if (event == AuthChangeEvent.userUpdated) {
+
+          debugPrint('[AUTH] User information updated.');
+
+        }
+
+      },
+
+      onError: (Object error, StackTrace stackTrace) {
+
+        debugPrint('[AUTH] Listener error: $error');
+
+
+
+        debugPrintStack(
+
+          label: '[AUTH] Listener stack trace',
+
+          stackTrace: stackTrace,
+
+        );
+
+      },
+
+    );
+
+  }
+
+
+
+  // =============================================================
+
+  // HANDLE PROVIDER INVITATION
+
+  // =============================================================
+
+
+
+  void _handleProviderInvitation(Uri uri) {
+    debugPrint('[PROVIDER INVITATION] Callback received (no tokens logged).');
+
+    // Supabase Flutter handles the auth callback; AppLinks only handles routing.
+    // Never trust a previously logged-in user as proof of a new invitation.
+    _providerInvitationPending = true;
+    _providerPasswordSetupCompleted = false;
+    _invitationSessionTimer?.cancel();
+    final int attempt = ++_invitationAttempt;
+
+    // Auth may arrive shortly after the platform deep-link event.
+    // Allow time for Supabase to exchange the invite credentials.
+    _invitationSessionTimer = Timer(_invitationWait, () {
+      if (!mounted || attempt != _invitationAttempt ||
+          !_providerInvitationPending || _providerSetPasswordScreenShown) {
+        return;
+      }
+      if (_supabase.auth.currentSession == null) {
+        debugPrint('[PROVIDER INVITATION] No session after waiting.');
+        _providerInvitationPending = false;
+        _showInvitationMessage(
+          'Invitation authentication did not complete. Please open a fresh '
+          'invitation link on this Android device.',
+        );
+      } else {
+        debugPrint('[PROVIDER INVITATION] Checking session after wait.');
+        unawaited(_checkProviderInvitationAccount());
+      }
+    });
+
+    if (_supabase.auth.currentSession != null) {
+      debugPrint('[PROVIDER INVITATION] Session present; verifying role.');
+      unawaited(_checkProviderInvitationAccount());
+    } else {
+      debugPrint('[PROVIDER INVITATION] Waiting for Supabase auth session.');
+    }
+  }
+
+  void _showInvitationMessage(String message) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = _navigatorKey.currentContext;
+      if (context == null) {
+        debugPrint('[PROVIDER INVITATION] $message');
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 7),
+        ));
     });
   }
 
-  // ===============================================================
-  // CONTINUE TO LOGIN
-  // ===============================================================
+  // =============================================================
 
-  Future<void> _continueToLogin() async {
-    debugPrint(
-      '[APP] Continue to Log In selected.',
-    );
+  // CHECK PROVIDER ACCOUNT
 
-    try {
-      // -------------------------------------------------------------
-      // IMPORTANT
-      // -------------------------------------------------------------
-      //
-      // Email verification may return a temporary authenticated
-      // session through the Supabase callback.
-      //
-      // MomEase requires the user to continue through the normal
-      // Login screen after verification, so clear that callback
-      // session before showing LoginScreen.
-      // -------------------------------------------------------------
+  // =============================================================
 
-      if (Supabase.instance.client.auth.currentSession != null) {
-        debugPrint(
-          '[APP] Clearing verification callback session.',
-        );
 
-        await Supabase.instance.client.auth.signOut();
 
-        debugPrint(
-          '[APP] Verification callback session cleared.',
-        );
-      }
-    } on AuthException catch (error) {
-      debugPrint(
-        '[APP] Unable to clear verification session: '
-        '${error.message}',
-      );
-    } catch (error, stackTrace) {
-      debugPrint(
-        '[APP] Unexpected error while clearing '
-        'verification session: $error',
-      );
+  Future<void> _checkProviderInvitationAccount() async {
 
-      debugPrintStack(
-        label: '[APP] Verification sign-out stack trace',
-        stackTrace: stackTrace,
-      );
-    }
+    if (!mounted ||
 
-    _emailVerificationScreenShown = false;
+        !_providerInvitationPending ||
 
-    final NavigatorState? navigator =
-        _navigatorKey.currentState;
+        _checkingProviderInvitation ||
 
-    if (navigator == null) {
-      debugPrint(
-        '[APP] Navigator is not ready for Login navigation.',
-      );
+        _providerSetPasswordScreenShown) {
 
       return;
+
     }
 
-    debugPrint(
-      '[APP] Opening Login screen.',
-    );
 
-    navigator.pushAndRemoveUntil(
-      MaterialPageRoute<void>(
-        builder: (context) => const LoginScreen(),
-      ),
-      (route) => false,
-    );
+
+    _checkingProviderInvitation = true;
+
+
+
+    debugPrint('[PROVIDER INVITATION] Checking account.');
+
+
+
+    try {
+
+      final User? user = _supabase.auth.currentUser;
+
+
+
+      final Session? session = _supabase.auth.currentSession;
+
+
+
+      if (user == null || session == null) {
+
+        debugPrint('[PROVIDER INVITATION] No authenticated user.');
+
+
+
+        return;
+
+      }
+
+
+
+      final String userId = user.id;
+
+
+
+      final Map<String, dynamic>? account = await _supabase
+
+          .from('user_accounts')
+
+          .select('role, status')
+
+          .eq('user_id', userId)
+
+          .maybeSingle();
+
+
+
+      if (!mounted || !_providerInvitationPending) {
+
+        return;
+
+      }
+
+
+
+      // Prevent a stale asynchronous lookup from routing
+
+      // a different authenticated user.
+
+      if (_supabase.auth.currentUser?.id != userId ||
+
+          _supabase.auth.currentSession == null) {
+
+        debugPrint('[PROVIDER INVITATION] Session changed during check.');
+
+
+
+        return;
+
+      }
+
+
+
+      if (account == null) {
+
+        debugPrint('[PROVIDER INVITATION] Account not found.');
+
+
+
+        return;
+
+      }
+
+
+
+      final String role =
+
+          account['role']?.toString().trim().toLowerCase() ?? '';
+
+
+
+      final String status =
+
+          account['status']?.toString().trim().toLowerCase() ?? '';
+
+
+
+      debugPrint('[PROVIDER INVITATION] Account role: $role');
+
+
+
+      debugPrint('[PROVIDER INVITATION] Account status: $status');
+
+
+
+      // ---------------------------------------------------------
+
+      // VALIDATE PROVIDER ROLE
+
+      // ---------------------------------------------------------
+
+
+
+      if (role != 'confinement_provider') {
+
+        debugPrint('[PROVIDER INVITATION] Rejected: not a Provider.');
+
+
+
+        _providerInvitationPending = false;
+
+
+
+        return;
+
+      }
+
+
+
+      // ---------------------------------------------------------
+
+      // VALIDATE ACCOUNT STATUS
+
+      // ---------------------------------------------------------
+
+
+
+      if (status != 'pending') {
+
+        debugPrint('[PROVIDER INVITATION] Rejected: account not pending.');
+
+
+
+        _providerInvitationPending = false;
+
+
+
+        return;
+
+      }
+
+
+
+      // ---------------------------------------------------------
+
+      // OPEN SET PASSWORD SCREEN
+
+      // ---------------------------------------------------------
+
+
+
+      debugPrint('[PROVIDER INVITATION] Provider account validated.');
+
+
+
+      _invitationSessionTimer?.cancel();
+      _showProviderSetPasswordScreen();
+
+    } on PostgrestException catch (error) {
+
+      debugPrint('[PROVIDER INVITATION] Database error: ${error.message}');
+      _showInvitationMessage('Could not verify Provider account. Please try again.');
+
+    } catch (error, stackTrace) {
+
+      debugPrint('[PROVIDER INVITATION] Unexpected error: $error');
+      _showInvitationMessage('Could not process invitation. Please try again.');
+
+
+
+      debugPrintStack(
+
+        label: '[PROVIDER INVITATION] Stack trace',
+
+        stackTrace: stackTrace,
+
+      );
+
+    } finally {
+
+      _checkingProviderInvitation = false;
+
+    }
+
   }
 
-  // ===============================================================
+
+
+  // =============================================================
+
+  // SHOW PROVIDER SET PASSWORD SCREEN
+
+  // =============================================================
+
+
+
+  void _showProviderSetPasswordScreen() {
+
+    if (!mounted ||
+
+        _providerSetPasswordScreenShown ||
+
+        !_providerInvitationPending) {
+
+      return;
+
+    }
+
+
+
+    if (_supabase.auth.currentSession == null) {
+
+      debugPrint('[PROVIDER] Cannot open Set Password without session.');
+
+
+
+      return;
+
+    }
+
+
+
+    _providerSetPasswordScreenShown = true;
+
+
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+
+      if (!mounted) return;
+
+
+
+      final NavigatorState? navigator = _navigatorKey.currentState;
+
+
+
+      if (navigator == null) {
+
+        debugPrint('[PROVIDER] Navigator not ready.');
+
+
+
+        _providerSetPasswordScreenShown = false;
+
+
+
+        return;
+
+      }
+
+
+
+      debugPrint('[PROVIDER] Opening Set Password screen.');
+
+
+
+      navigator.pushAndRemoveUntil(
+
+        MaterialPageRoute<void>(
+
+          builder: (context) => ProviderSetPasswordScreen(
+
+            onPasswordSet: _completeProviderPasswordSetup,
+
+          ),
+
+        ),
+
+        (route) => false,
+
+      );
+
+    });
+
+  }
+
+
+
+  // =============================================================
+
+  // COMPLETE PROVIDER PASSWORD SETUP
+
+  // =============================================================
+
+
+
+  Future<void> _completeProviderPasswordSetup() async {
+
+    debugPrint('[PROVIDER] Password setup callback received.');
+
+
+
+    // This callback is invoked after the Set Password screen
+
+    // successfully updates the password.
+
+    //
+
+    // Account activation must be completed securely by the
+
+    // backend before Provider login is allowed.
+
+
+
+    try {
+
+      _providerPasswordSetupCompleted = true;
+
+
+
+      if (_supabase.auth.currentSession != null) {
+
+        await _supabase.auth.signOut();
+
+
+
+        debugPrint('[PROVIDER] Setup session signed out.');
+
+      }
+
+
+
+      _providerInvitationPending = false;
+
+
+
+      _providerSetPasswordScreenShown = false;
+
+
+
+      _navigateToLogin();
+
+    } on AuthException catch (error) {
+
+      _providerPasswordSetupCompleted = false;
+
+
+
+      debugPrint('[PROVIDER] Sign-out failed: ${error.message}');
+
+
+
+      rethrow;
+
+    } catch (error, stackTrace) {
+
+      _providerPasswordSetupCompleted = false;
+
+
+
+      debugPrint('[PROVIDER] Completion error: $error');
+
+
+
+      debugPrintStack(
+
+        label: '[PROVIDER] Completion stack trace',
+
+        stackTrace: stackTrace,
+
+      );
+
+
+
+      rethrow;
+
+    }
+
+  }
+
+
+
+  // =============================================================
+
+  // NAVIGATE TO LOGIN
+
+  // =============================================================
+
+
+
+  void _navigateToLogin() {
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+
+      if (!mounted) return;
+
+
+
+      final NavigatorState? navigator = _navigatorKey.currentState;
+
+
+
+      if (navigator == null) {
+
+        debugPrint('[NAVIGATION] Navigator not ready.');
+
+
+
+        return;
+
+      }
+
+
+
+      debugPrint('[NAVIGATION] Opening Login screen.');
+
+
+
+      navigator.pushAndRemoveUntil(
+
+        MaterialPageRoute<void>(builder: (context) => const LoginScreen()),
+
+        (route) => false,
+
+      );
+
+    });
+
+  }
+
+
+
+  // =============================================================
+
   // DISPOSE
-  // ===============================================================
+
+  // =============================================================
+
+
 
   @override
+
   void dispose() {
+
+    debugPrint('[APP] Disposing application listeners.');
+
+
+
     _authSubscription.cancel();
 
+
+
+    _appLinksSubscription?.cancel();
+    _invitationSessionTimer?.cancel();
+
+
+
     super.dispose();
+
   }
 
-  // ===============================================================
+
+
+  // =============================================================
+
   // BUILD
-  // ===============================================================
+
+  // =============================================================
+
+
 
   @override
+
   Widget build(BuildContext context) {
+
     return MaterialApp(
+
       title: 'MomEase',
+
       debugShowCheckedModeBanner: false,
 
       navigatorKey: _navigatorKey,
 
       theme: ThemeData(
+
         useMaterial3: true,
+
         scaffoldBackgroundColor: Colors.white,
+
       ),
 
       home: const LoginScreen(),
+
     );
+
   }
+
 }

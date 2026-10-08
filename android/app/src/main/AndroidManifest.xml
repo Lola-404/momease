@@ -15,14 +15,30 @@
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
 
-            <!--
-                Specifies an Android theme to apply to this Activity as soon as
-                the Android process has started. This theme is visible while
-                Flutter initializes.
-            -->
+            <!-- ========================================================= -->
+            <!-- ANDROID THEME -->
+            <!-- ========================================================= -->
+
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme" />
+
+            <!-- ========================================================= -->
+            <!-- SUPABASE AUTH DEEP LINK CONFIGURATION -->
+            <!-- ========================================================= -->
+            <!--
+                Disable Flutter's default deep-link routing.
+
+                Supabase Flutter will handle authentication links
+                through its own deep-link authentication mechanism.
+
+                This helps prevent conflicts between Flutter routing
+                and Supabase authentication callbacks.
+            -->
+
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false" />
 
             <!-- ========================================================= -->
             <!-- APP LAUNCHER -->
@@ -30,7 +46,9 @@
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+
+                <category
+                    android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
             <!-- ========================================================= -->
@@ -40,15 +58,28 @@
                 Handles:
                 io.momease.app://login-callback/
 
-                Used by Supabase Auth after the user confirms their
-                email address.
+                Used for Supabase authentication callbacks,
+                including:
+
+                1. Email verification
+                2. Provider invitation
+                3. Password recovery (when configured)
+
+                The Android intent filter opens MomEase.
+
+                Supabase Flutter is responsible for processing
+                the authentication callback.
             -->
 
             <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
+                <action
+                    android:name="android.intent.action.VIEW" />
 
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
+                <category
+                    android:name="android.intent.category.DEFAULT" />
+
+                <category
+                    android:name="android.intent.category.BROWSABLE" />
 
                 <data
                     android:scheme="io.momease.app"
@@ -57,23 +88,27 @@
 
         </activity>
 
-        <!--
-            Don't delete the meta-data below.
-            This is used by Flutter to generate GeneratedPluginRegistrant.java.
-        -->
+        <!-- ========================================================= -->
+        <!-- FLUTTER EMBEDDING -->
+        <!-- ========================================================= -->
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
 
     </application>
 
-    <!--
-        Required to query activities that can process text.
-    -->
+    <!-- ============================================================= -->
+    <!-- ANDROID PACKAGE VISIBILITY -->
+    <!-- ============================================================= -->
+
     <queries>
         <intent>
-            <action android:name="android.intent.action.PROCESS_TEXT" />
-            <data android:mimeType="text/plain" />
+            <action
+                android:name="android.intent.action.PROCESS_TEXT" />
+
+            <data
+                android:mimeType="text/plain" />
         </intent>
     </queries>
 

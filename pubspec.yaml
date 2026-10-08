@@ -1,3 +1,4 @@
+
 name: momease
 description: "MomEase - Maternal Care Management System"
 publish_to: 'none'
@@ -11,22 +12,28 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Flutter Icons
   cupertino_icons: ^1.0.8
 
-  # Supabase
+  # Supabase Authentication and Database
   supabase_flutter: ^2.18.0
 
-  # HTTP requests for address search
+  # HTTP Requests for Address Autocomplete
   http: ^1.5.0
+
+  # Deep Link Handling for Provider Invitation
+  app_links: ^7.2.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
+  # Flutter Code Analysis
   flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
 
+  # MomEase Image Assets
   assets:
     - assets/images/
