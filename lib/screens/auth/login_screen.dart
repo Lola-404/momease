@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../controllers/auth_controller.dart';
+
 import '../../utils/app_styles.dart';
 
 import '../home/pregnant_home_screen.dart';
+
 import '../home/clinic_admin_home_screen.dart';
+import '../home/provider_home_screen.dart';
 
 import 'forgot_password_screen.dart';
+
 import 'role_selection_screen.dart';
 
 import '../../widgets/snackbar.dart';
@@ -21,7 +26,9 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   // ==========================================================================
+
   // CONTROLLERS
+
   // ==========================================================================
 
   final AuthController _authController = AuthController();
@@ -33,27 +40,36 @@ class _LoginScreenState extends State<LoginScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   // ==========================================================================
+
   // STATE
+
   // ==========================================================================
 
   bool _obscurePassword = true;
+
   bool _isLoading = false;
 
   // ==========================================================================
+
   // DISPOSE
+
   // ==========================================================================
 
   @override
   void dispose() {
     _emailController.dispose();
+
     _passwordController.dispose();
+
     _authController.dispose();
 
     super.dispose();
   }
 
   // ==========================================================================
+
   // VALIDATION
+
   // ==========================================================================
 
   String? _validateEmail(String? value) {
@@ -87,7 +103,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
   // LOGIN
+
   // ==========================================================================
 
   Future<void> _handleLogin() async {
@@ -106,6 +124,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final bool success = await _authController.login(
         email: _emailController.text.trim(),
+
         password: _passwordController.text,
       );
 
@@ -114,18 +133,23 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       // ======================================================================
+
       // LOGIN FAILED
+
       // ======================================================================
 
       if (!success) {
         _showErrorMessage(
           _authController.errorMessage ?? 'Unable to log in. Please try again.',
         );
+
         return;
       }
 
       // ======================================================================
+
       // LOGIN SUCCESS
+
       // ======================================================================
 
       debugPrint(
@@ -133,7 +157,13 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       await _navigateAfterLogin();
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint('[LoginScreen] Login error: $error');
+      debugPrintStack(
+        label: '[LoginScreen] Login stack trace',
+        stackTrace: stackTrace,
+      );
+
       if (!mounted) {
         return;
       }
@@ -149,66 +179,54 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
   // ROLE-BASED NAVIGATION
+
   // ==========================================================================
 
   Future<void> _navigateAfterLogin() async {
-    debugPrint('[LoginScreen] Checking user role after successful login.');
-
-    final User? user = Supabase.instance.client.auth.currentUser;
-
+    debugPrint('[LoginScreen] Checking account role after authentication.');
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
     if (user == null) {
-      throw Exception('Unable to identify the logged-in user.');
+      throw StateError('Unable to identify the logged-in user.');
     }
 
-    final Map<String, dynamic> account = await Supabase.instance.client
+    final Map<String, dynamic> account = await client
         .from('user_accounts')
         .select('role, status')
         .eq('user_id', user.id)
         .single();
-
-    final String role = account['role']?.toString().trim().toLowerCase() ?? '';
-
-    final String status =
-        account['status']?.toString().trim().toLowerCase() ?? '';
-
-    debugPrint('[LoginScreen] Account role resolved: $role | status: $status');
+    final role = account['role']?.toString().trim().toLowerCase() ?? '';
+    final status = account['status']?.toString().trim().toLowerCase() ?? '';
+    debugPrint('[LoginScreen] Account role: $role | status: $status');
 
     if (status != 'active') {
-      await Supabase.instance.client.auth.signOut();
-
-      throw Exception(
+      await client.auth.signOut();
+      throw StateError(
         'Your account is not active. Please contact MomEase support.',
       );
     }
-
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
 
     Widget destination;
-
     switch (role) {
       case 'clinic_admin':
         destination = const ClinicAdminHomeScreen();
         break;
-
       case 'pregnant_woman':
         destination = const PregnantHomeScreen();
         break;
-
+      case 'confinement_provider':
+        destination = const ProviderHomeScreen();
+        break;
       default:
-        await Supabase.instance.client.auth.signOut();
-
-        throw Exception('This account role is not available yet.');
+        debugPrint('[LoginScreen] Unsupported role: $role');
+        await client.auth.signOut();
+        throw StateError('This account role is not available yet.');
     }
-
-    debugPrint('[LoginScreen] Navigating user to ${destination.runtimeType}.');
-
-    if (!mounted) {
-      return;
-    }
-
+    if (!mounted) return;
+    debugPrint('[LoginScreen] Navigating to ${destination.runtimeType}.');
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (context) => destination),
       (route) => false,
@@ -216,7 +234,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
+  // ==========================================================================
+
   // FRIENDLY LOGIN ERROR
+
   // ==========================================================================
 
   String _friendlyLoginError(Object error) {
@@ -238,11 +260,18 @@ class _LoginScreenState extends State<LoginScreen> {
       return 'Unable to connect. Please check your internet connection.';
     }
 
+    if (error is StateError) return error.message;
+    if (error is PostgrestException) {
+      debugPrint('[LoginScreen] Account lookup error: ${error.code}');
+      return 'Unable to load account details. Please try again.';
+    }
     return 'Unable to log in. Please try again.';
   }
 
   // ==========================================================================
+
   // FORGOT PASSWORD
+
   // ==========================================================================
 
   void _openForgotPassword() {
@@ -254,7 +283,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
   // CREATE ACCOUNT
+
   // ==========================================================================
 
   void _openRoleSelection() {
@@ -266,7 +297,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
   // GOOGLE
+
   // ==========================================================================
 
   void _handleGoogleLogin() {
@@ -274,26 +307,34 @@ class _LoginScreenState extends State<LoginScreen> {
 
     MomEaseSnackBar.showInfo(
       context,
+
       message: 'Google Sign-In will be connected later.',
     );
   }
 
   // ==========================================================================
+
   // ERROR MESSAGE
+
   // ==========================================================================
 
   void _showErrorMessage(String message) {
     MomEaseSnackBar.showError(context, message: message);
   }
+
   // ==========================================================================
+
   // BUILD
+
   // ==========================================================================
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
+
       resizeToAvoidBottomInset: true,
+
       body: LayoutBuilder(
         builder: (context, constraints) {
           final double screenWidth = constraints.maxWidth;
@@ -305,7 +346,9 @@ class _LoginScreenState extends State<LoginScreen> {
           final bool keyboardOpen = keyboardHeight > 0;
 
           // ==================================================================
+
           // RESPONSIVE LEVELS
+
           // ==================================================================
 
           final bool compactHeight = screenHeight < 850;
@@ -315,22 +358,46 @@ class _LoginScreenState extends State<LoginScreen> {
           final bool narrowScreen = screenWidth < 360;
 
           /*
+
+
+
            * Login should normally stay visually fixed.
+
+
+
            *
+
+
+
            * Scrolling is only needed when:
+
+
+
            * - keyboard is open
+
+
+
            * - phone is genuinely short
+
+
+
            * - landscape / unusual viewport
+
+
+
            */
 
           final bool allowScrolling = keyboardOpen || screenHeight < 650;
 
           // ==================================================================
+
           // RESPONSIVE WIDTH
+
           // ==================================================================
 
           final double horizontalPadding = (screenWidth * 0.065).clamp(
             20.0,
+
             30.0,
           );
 
@@ -339,19 +406,25 @@ class _LoginScreenState extends State<LoginScreen> {
               : screenWidth;
 
           // ==================================================================
+
           // LOGO
+
           // ==================================================================
 
           final double logoWidth = (screenWidth * 0.50).clamp(175.0, 225.0);
 
           // ==================================================================
+
           // BUNNY
+
           // ==================================================================
 
           final double bunnyWidth = (screenWidth * 0.39).clamp(128.0, 165.0);
 
           // ==================================================================
+
           // SPACING
+
           // ==================================================================
 
           final double topSpacing = veryCompactHeight
@@ -388,20 +461,27 @@ class _LoginScreenState extends State<LoginScreen> {
 
           return Stack(
             fit: StackFit.expand,
+
             children: [
               // ==============================================================
+
               // BACKGROUND
+
               // ==============================================================
               Positioned.fill(
                 child: Image.asset(
                   'assets/images/auth_background.png',
+
                   fit: BoxFit.cover,
+
                   alignment: Alignment.center,
                 ),
               ),
 
               // ==============================================================
+
               // CONTENT
+
               // ==============================================================
               SafeArea(
                 child: LayoutBuilder(
@@ -410,33 +490,45 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     Widget content = ConstrainedBox(
                       constraints: BoxConstraints(minHeight: availableHeight),
+
                       child: Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: horizontalPadding,
                         ),
+
                         child: Center(
                           child: ConstrainedBox(
                             constraints: BoxConstraints(
                               maxWidth: contentMaxWidth,
                             ),
+
                             child: Padding(
                               padding: EdgeInsets.only(
                                 top: topSpacing,
+
                                 bottom: 24,
                               ),
+
                               child: Form(
                                 key: _formKey,
+
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
+
                                   crossAxisAlignment: CrossAxisAlignment.start,
+
                                   children: [
                                     // ========================================
+
                                     // LOGO
+
                                     // ========================================
                                     Center(
                                       child: Image.asset(
                                         'assets/images/momease_logo.png',
+
                                         width: logoWidth,
+
                                         fit: BoxFit.contain,
                                       ),
                                     ),
@@ -444,18 +536,24 @@ class _LoginScreenState extends State<LoginScreen> {
                                     SizedBox(height: logoBottomSpacing),
 
                                     // ========================================
+
                                     // HERO
+
                                     // ========================================
                                     _buildHero(
                                       bunnyWidth: bunnyWidth,
+
                                       headerHeight: headerHeight,
+
                                       narrowScreen: narrowScreen,
                                     ),
 
                                     SizedBox(height: formTopSpacing),
 
                                     // ========================================
+
                                     // EMAIL
+
                                     // ========================================
                                     _buildLabel('Email Address'),
 
@@ -463,23 +561,32 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                     _buildTextField(
                                       controller: _emailController,
+
                                       hintText: 'Enter your email address',
+
                                       icon: Icons.mail_outline_rounded,
+
                                       keyboardType: TextInputType.emailAddress,
+
                                       textInputAction: TextInputAction.next,
+
                                       validator: _validateEmail,
                                     ),
 
                                     SizedBox(height: fieldGap),
 
                                     // ========================================
+
                                     // PASSWORD HEADER
+
                                     // ========================================
                                     Row(
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceBetween,
+
                                       children: [
                                         _buildLabel('Password'),
+
                                         _buildForgotPasswordButton(),
                                       ],
                                     ),
@@ -487,35 +594,48 @@ class _LoginScreenState extends State<LoginScreen> {
                                     const SizedBox(height: 5),
 
                                     // ========================================
+
                                     // PASSWORD FIELD
+
                                     // ========================================
                                     _buildTextField(
                                       controller: _passwordController,
+
                                       hintText: 'Enter your password',
+
                                       icon: Icons.lock_outline_rounded,
+
                                       obscureText: _obscurePassword,
+
                                       textInputAction: TextInputAction.done,
+
                                       validator: _validatePassword,
+
                                       onFieldSubmitted: (_) {
                                         if (!_isLoading) {
                                           _handleLogin();
                                         }
                                       },
+
                                       suffixIcon: IconButton(
                                         tooltip: _obscurePassword
                                             ? 'Show password'
                                             : 'Hide password',
+
                                         onPressed: () {
                                           setState(() {
                                             _obscurePassword =
                                                 !_obscurePassword;
                                           });
                                         },
+
                                         icon: Icon(
                                           _obscurePassword
                                               ? Icons.visibility_off_outlined
                                               : Icons.visibility_outlined,
+
                                           color: AppStyles.purple,
+
                                           size: AppStyles.inputIconSize,
                                         ),
                                       ),
@@ -524,44 +644,56 @@ class _LoginScreenState extends State<LoginScreen> {
                                     SizedBox(height: compactHeight ? 16 : 21),
 
                                     // ========================================
+
                                     // LOGIN BUTTON
+
                                     // ========================================
                                     Padding(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: (screenWidth * 0.02).clamp(
                                           0.0,
+
                                           8.0,
                                         ),
                                       ),
+
                                       child: _buildLoginButton(),
                                     ),
 
                                     SizedBox(height: sectionSpacing),
 
                                     // ========================================
+
                                     // OR
+
                                     // ========================================
                                     _buildOrDivider(),
 
                                     SizedBox(height: compactHeight ? 11 : 14),
 
                                     // ========================================
+
                                     // GOOGLE
+
                                     // ========================================
                                     Padding(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: (screenWidth * 0.02).clamp(
                                           0.0,
+
                                           8.0,
                                         ),
                                       ),
+
                                       child: _buildGoogleButton(),
                                     ),
 
                                     SizedBox(height: sectionSpacing),
 
                                     // ========================================
+
                                     // CREATE ACCOUNT
+
                                     // ========================================
                                     _buildCreateAccountRow(),
 
@@ -582,7 +714,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     return SingleChildScrollView(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
+
                       physics: const ClampingScrollPhysics(),
+
                       child: content,
                     );
                   },
@@ -596,12 +730,16 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
   // HERO
+
   // ==========================================================================
 
   Widget _buildHero({
     required double bunnyWidth,
+
     required double headerHeight,
+
     required bool narrowScreen,
   }) {
     final double actualBunnyWidth = narrowScreen
@@ -610,23 +748,34 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return SizedBox(
       width: double.infinity,
+
       height: headerHeight,
+
       child: Stack(
         clipBehavior: Clip.none,
+
         children: [
           // ==================================================================
+
           // WELCOME TEXT
+
           // ==================================================================
           Align(
             alignment: Alignment.centerLeft,
+
             child: Padding(
               padding: EdgeInsets.only(right: actualBunnyWidth * 0.65),
+
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+
                 crossAxisAlignment: CrossAxisAlignment.start,
+
                 children: [
                   // ==========================================================
+
                   // TITLE
+
                   // ==========================================================
                   const Text('Welcome', style: AppStyles.pageTitleNavy),
 
@@ -635,14 +784,20 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 8),
 
                   // ==========================================================
+
                   // SUBTITLE
+
                   // ==========================================================
                   const FittedBox(
                     fit: BoxFit.scaleDown,
+
                     alignment: Alignment.centerLeft,
+
                     child: Text(
                       'Continue your journey with MomEase ♥',
+
                       maxLines: 1,
+
                       style: AppStyles.pageSubtitle,
                     ),
                   ),
@@ -652,14 +807,20 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
 
           // ==================================================================
+
           // BUNNY
+
           // ==================================================================
           Positioned(
             right: 0,
+
             bottom: 0,
+
             child: Image.asset(
               'assets/images/bunny_with_heart.png',
+
               width: actualBunnyWidth,
+
               fit: BoxFit.contain,
             ),
           ),
@@ -669,7 +830,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
   // LABEL
+
   // ==========================================================================
 
   Widget _buildLabel(String text) {
@@ -677,74 +840,112 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
   // TEXT FIELD
+
   // ==========================================================================
 
   Widget _buildTextField({
     required TextEditingController controller,
+
     required String hintText,
+
     required IconData icon,
+
     required String? Function(String?) validator,
+
     TextInputType? keyboardType,
+
     TextInputAction? textInputAction,
+
     bool obscureText = false,
+
     Widget? suffixIcon,
+
     ValueChanged<String>? onFieldSubmitted,
   }) {
     return TextFormField(
       controller: controller,
+
       keyboardType: keyboardType,
+
       textInputAction: textInputAction,
+
       obscureText: obscureText,
+
       validator: validator,
+
       onFieldSubmitted: onFieldSubmitted,
+
       autocorrect: false,
+
       enableSuggestions: !obscureText,
+
       style: AppStyles.inputText,
+
       decoration: AppStyles.inputDecoration(
         hintText: hintText,
+
         prefixIcon: icon,
+
         suffixIcon: suffixIcon,
       ),
     );
   }
 
   // ==========================================================================
+
   // FORGOT PASSWORD BUTTON
+
   // ==========================================================================
 
   Widget _buildForgotPasswordButton() {
     return TextButton(
       onPressed: _openForgotPassword,
+
       style: TextButton.styleFrom(
         foregroundColor: AppStyles.purple,
+
         minimumSize: const Size(0, 28),
+
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
+
       child: const Text('Forgot Password?', style: AppStyles.textButton),
     );
   }
 
   // ==========================================================================
+
   // LOGIN BUTTON
+
   // ==========================================================================
 
   Widget _buildLoginButton() {
     return SizedBox(
       width: double.infinity,
+
       height: AppStyles.primaryButtonHeight,
+
       child: DecoratedBox(
         decoration: AppStyles.primaryButtonDecoration(),
+
         child: ElevatedButton(
           onPressed: _isLoading ? null : _handleLogin,
+
           style: AppStyles.primaryButtonStyle(),
+
           child: _isLoading
               ? const SizedBox(
                   width: 20,
+
                   height: 20,
+
                   child: CircularProgressIndicator(
                     strokeWidth: 2.2,
+
                     color: Colors.white,
                   ),
                 )
@@ -755,56 +956,80 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
   // OR DIVIDER
+
   // ==========================================================================
 
   Widget _buildOrDivider() {
     return const Row(
       children: [
         Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
+
         Padding(
           padding: EdgeInsets.symmetric(horizontal: 17),
+
           child: Text(
             'or',
+
             style: TextStyle(
               color: AppStyles.purple,
+
               fontSize: 12,
+
               fontWeight: FontWeight.w600,
             ),
           ),
         ),
+
         Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
       ],
     );
   }
 
   // ==========================================================================
+
   // GOOGLE BUTTON
+
   // ==========================================================================
 
   Widget _buildGoogleButton() {
     return SizedBox(
       width: double.infinity,
+
       height: AppStyles.secondaryButtonHeight,
+
       child: OutlinedButton(
         onPressed: _handleGoogleLogin,
+
         style: AppStyles.secondaryButtonStyle(),
+
         child: Row(
           mainAxisSize: MainAxisSize.min,
+
           mainAxisAlignment: MainAxisAlignment.center,
+
           children: [
             Image.asset(
               'assets/images/google_icon.png',
+
               width: AppStyles.googleIconSize,
+
               height: AppStyles.googleIconSize,
+
               fit: BoxFit.contain,
             ),
+
             const SizedBox(width: 13),
+
             const Flexible(
               child: Text(
                 'Continue with Google',
+
                 maxLines: 1,
+
                 overflow: TextOverflow.ellipsis,
+
                 style: AppStyles.secondaryButtonText,
               ),
             ),
@@ -815,22 +1040,31 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ==========================================================================
+
   // CREATE ACCOUNT
+
   // ==========================================================================
 
   Widget _buildCreateAccountRow() {
     return Center(
       child: Wrap(
         alignment: WrapAlignment.center,
+
         crossAxisAlignment: WrapCrossAlignment.center,
+
         spacing: 4,
+
         children: [
           const Text("Don't have an account?", style: AppStyles.bottomText),
+
           InkWell(
             onTap: _openRoleSelection,
+
             borderRadius: BorderRadius.circular(8),
+
             child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+
               child: Text('Create Account', style: AppStyles.bottomAction),
             ),
           ),

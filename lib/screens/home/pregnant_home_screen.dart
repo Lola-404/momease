@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
+import '../pregnant_woman/pregnant_profile_screen.dart';
 
 class PregnantHomeScreen extends StatefulWidget {
   const PregnantHomeScreen({super.key});
-
   @override
-  State<PregnantHomeScreen> createState() =>
-      _PregnantHomeScreenState();
+  State<PregnantHomeScreen> createState() => _PregnantHomeScreenState();
 }
 
 class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   int _selectedIndex = 2;
-
   // ===============================================================
   // COLORS
   // ===============================================================
+  void _openProfile() {
+    debugPrint('[PregnantHomeScreen] Opening Profile Screen');
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const PregnantProfileScreen()),
+    );
+  }
 
   static const Color _navy = Color(0xFF17214A);
   static const Color _pink = Color(0xFFF52E91);
@@ -22,11 +26,9 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   static const Color _grey = Color(0xFF8B8793);
   static const Color _lightGrey = Color(0xFFF6F4F6);
   static const Color _green = Color(0xFF3BB54A);
-
   // ===============================================================
   // BUILD
   // ===============================================================
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -36,10 +38,10 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final double screenWidth = constraints.maxWidth;
-
-            final double horizontalPadding =
-                (screenWidth * 0.05).clamp(16.0, 22.0);
-
+            final double horizontalPadding = (screenWidth * 0.05).clamp(
+              16.0,
+              22.0,
+            );
             return Column(
               children: [
                 Expanded(
@@ -53,56 +55,29 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                     ),
                     child: Center(
                       child: ConstrainedBox(
-                        constraints:
-                            const BoxConstraints(maxWidth: 520),
+                        constraints: const BoxConstraints(maxWidth: 520),
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _buildHeader(),
-
                             const SizedBox(height: 13),
-
                             _buildDivider(),
-
                             const SizedBox(height: 13),
-
-                            _buildSectionTitle(
-                              'Pregnancy Overview',
-                            ),
-
+                            _buildSectionTitle('Pregnancy Overview'),
                             const SizedBox(height: 8),
-
                             _buildPregnancyOverview(),
-
                             const SizedBox(height: 18),
-
-                            _buildSectionTitle(
-                              'Health Overview',
-                            ),
-
+                            _buildSectionTitle('Health Overview'),
                             const SizedBox(height: 8),
-
                             _buildHealthOverview(),
-
                             const SizedBox(height: 18),
-
                             _buildUpcomingHeader(),
-
                             const SizedBox(height: 8),
-
                             _buildUpcomingCare(),
-
                             const SizedBox(height: 18),
-
-                            _buildSectionTitle(
-                              'Quick Access',
-                            ),
-
+                            _buildSectionTitle('Quick Access'),
                             const SizedBox(height: 8),
-
                             _buildQuickAccess(),
-
                             const SizedBox(height: 4),
                           ],
                         ),
@@ -110,7 +85,6 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                     ),
                   ),
                 ),
-
                 _buildBottomNavigation(),
               ],
             );
@@ -123,7 +97,6 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   // ===============================================================
   // HEADER
   // ===============================================================
-
   Widget _buildHeader() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,13 +126,9 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
             ],
           ),
         ),
-
         const SizedBox(width: 10),
-
         _buildNotificationButton(),
-
         const SizedBox(width: 13),
-
         _buildProfileButton(),
       ],
     );
@@ -185,7 +154,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   Widget _buildProfileButton() {
     return InkWell(
       borderRadius: BorderRadius.circular(50),
-      onTap: () {},
+      onTap: _openProfile,
       child: Container(
         width: 34,
         height: 34,
@@ -193,26 +162,18 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
           shape: BoxShape.circle,
           color: _darkPink,
         ),
-        child: const Icon(
-          Icons.person_rounded,
-          color: Colors.white,
-          size: 19,
-        ),
+        child: const Icon(Icons.person_rounded, color: Colors.white, size: 19),
       ),
     );
   }
 
   Widget _buildDivider() {
-    return Container(
-      height: 1,
-      color: const Color(0xFFF0EDF0),
-    );
+    return Container(height: 1, color: const Color(0xFFF0EDF0));
   }
 
   // ===============================================================
   // SECTION TITLE
   // ===============================================================
-
   Widget _buildSectionTitle(String title) {
     return Text(
       title,
@@ -228,25 +189,16 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   // ===============================================================
   // PREGNANCY OVERVIEW
   // ===============================================================
-
   Widget _buildPregnancyOverview() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(
-        16,
-        14,
-        16,
-        15,
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 15),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(13),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFFF7D9EC),
-            Color(0xFFF5CDE6),
-          ],
+          colors: [Color(0xFFF7D9EC), Color(0xFFF5CDE6)],
         ),
       ),
       child: Stack(
@@ -266,7 +218,6 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
               ),
             ),
           ),
-
           Positioned(
             right: 10,
             top: -10,
@@ -282,7 +233,6 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
               ),
             ),
           ),
-
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -291,8 +241,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                 children: [
                   const Expanded(
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Current Stage',
@@ -314,7 +263,6 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                       ],
                     ),
                   ),
-
                   Container(
                     width: 30,
                     height: 30,
@@ -330,9 +278,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                   ),
                 ],
               ),
-
               const SizedBox(height: 13),
-
               const Row(
                 children: [
                   Expanded(
@@ -355,27 +301,19 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                   ),
                 ],
               ),
-
               const SizedBox(height: 5),
-
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
                 child: SizedBox(
                   height: 5,
                   child: LinearProgressIndicator(
                     value: 0.60,
-                    backgroundColor:
-                        Colors.white.withValues(alpha: 0.92),
-                    valueColor:
-                        const AlwaysStoppedAnimation<Color>(
-                      _darkPink,
-                    ),
+                    backgroundColor: Colors.white.withValues(alpha: 0.92),
+                    valueColor: const AlwaysStoppedAnimation<Color>(_darkPink),
                   ),
                 ),
               ),
-
               const SizedBox(height: 14),
-
               const Text(
                 'Expected Delivery Date',
                 style: TextStyle(
@@ -384,9 +322,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                   fontWeight: FontWeight.w500,
                 ),
               ),
-
               const SizedBox(height: 3),
-
               const Text(
                 '12 December 2026',
                 style: TextStyle(
@@ -405,15 +341,11 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   // ===============================================================
   // HEALTH OVERVIEW
   // ===============================================================
-
   Widget _buildHealthOverview() {
     return LayoutBuilder(
       builder: (context, constraints) {
         const double gap = 9;
-
-        final double cardWidth =
-            (constraints.maxWidth - gap) / 2;
-
+        final double cardWidth = (constraints.maxWidth - gap) / 2;
         return Wrap(
           spacing: gap,
           runSpacing: 9,
@@ -427,10 +359,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                 background: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFFF4E6FB),
-                    Color(0xFFEADDF8),
-                  ],
+                  colors: [Color(0xFFF4E6FB), Color(0xFFEADDF8)],
                 ),
                 title: 'Heart Rate',
                 value: '78',
@@ -446,10 +375,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                 background: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFFF2E3FC),
-                    Color(0xFFE7D9F6),
-                  ],
+                  colors: [Color(0xFFF2E3FC), Color(0xFFE7D9F6)],
                 ),
                 title: 'Sleep',
                 value: '7h 32m',
@@ -464,20 +390,14 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                 background: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFFE8F0FF),
-                    Color(0xFFDCE7FA),
-                  ],
+                  colors: [Color(0xFFE8F0FF), Color(0xFFDCE7FA)],
                 ),
                 title: 'Activity',
                 value: '4,230',
                 unit: 'steps',
               ),
             ),
-            SizedBox(
-              width: cardWidth,
-              child: _buildRiskCard(),
-            ),
+            SizedBox(width: cardWidth, child: _buildRiskCard()),
           ],
         );
       },
@@ -495,12 +415,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   }) {
     return Container(
       height: 104,
-      padding: const EdgeInsets.fromLTRB(
-        13,
-        11,
-        10,
-        10,
-      ),
+      padding: const EdgeInsets.fromLTRB(13, 11, 10, 10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         gradient: background,
@@ -515,15 +430,9 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
               shape: BoxShape.circle,
               color: iconBackground,
             ),
-            child: Icon(
-              icon,
-              color: iconColor,
-              size: 15,
-            ),
+            child: Icon(icon, color: iconColor, size: 15),
           ),
-
           const SizedBox(height: 6),
-
           Text(
             title,
             style: const TextStyle(
@@ -532,9 +441,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
               fontWeight: FontWeight.w500,
             ),
           ),
-
           const Spacer(),
-
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -551,7 +458,6 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                   ),
                 ),
               ),
-
               if (unit != null) ...[
                 const SizedBox(width: 4),
                 Padding(
@@ -576,23 +482,13 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   Widget _buildRiskCard() {
     return Container(
       height: 104,
-      padding: const EdgeInsets.fromLTRB(
-        13,
-        11,
-        10,
-        10,
-      ),
+      padding: const EdgeInsets.fromLTRB(13, 11, 10, 10),
       decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(
-          Radius.circular(12),
-        ),
+        borderRadius: BorderRadius.all(Radius.circular(12)),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFFE3FAF6),
-            Color(0xFFD4F4F0),
-          ],
+          colors: [Color(0xFFE3FAF6), Color(0xFFD4F4F0)],
         ),
       ),
       child: Column(
@@ -611,9 +507,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
               size: 15,
             ),
           ),
-
           const SizedBox(height: 6),
-
           const Text(
             'Risk Level',
             style: TextStyle(
@@ -622,14 +516,9 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
               fontWeight: FontWeight.w500,
             ),
           ),
-
           const Spacer(),
-
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 9,
-              vertical: 3,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
             decoration: BoxDecoration(
               color: _green,
               borderRadius: BorderRadius.circular(20),
@@ -637,11 +526,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  Icons.check_rounded,
-                  size: 9,
-                  color: Colors.white,
-                ),
+                Icon(Icons.check_rounded, size: 9, color: Colors.white),
                 SizedBox(width: 3),
                 Text(
                   'Normal',
@@ -662,13 +547,10 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   // ===============================================================
   // UPCOMING CARE
   // ===============================================================
-
   Widget _buildUpcomingHeader() {
     return Row(
       children: [
-        Expanded(
-          child: _buildSectionTitle('Upcoming Care'),
-        ),
+        Expanded(child: _buildSectionTitle('Upcoming Care')),
         GestureDetector(
           onTap: () {},
           child: const Text(
@@ -687,23 +569,15 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   Widget _buildUpcomingCare() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 11,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         gradient: const LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
-          colors: [
-            Color(0xFFFFFCE9),
-            Color(0xFFFFF7D9),
-          ],
+          colors: [Color(0xFFFFFCE9), Color(0xFFFFF7D9)],
         ),
-        border: Border.all(
-          color: const Color(0xFFF7F0CB),
-        ),
+        border: Border.all(color: const Color(0xFFF7F0CB)),
       ),
       child: Row(
         children: [
@@ -720,9 +594,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
               size: 18,
             ),
           ),
-
           const SizedBox(width: 10),
-
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -751,9 +623,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
               ],
             ),
           ),
-
           const SizedBox(width: 8),
-
           const Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -784,7 +654,6 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   // ===============================================================
   // QUICK ACCESS
   // ===============================================================
-
   Widget _buildQuickAccess() {
     const List<_QuickAccessItem> items = [
       _QuickAccessItem(
@@ -812,51 +681,36 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
         iconColor: Color(0xFFE85B50),
       ),
     ];
-
     return LayoutBuilder(
       builder: (context, constraints) {
         const double spacing = 7;
-
-        final double itemWidth =
-            (constraints.maxWidth - (spacing * 3)) / 4;
-
+        final double itemWidth = (constraints.maxWidth - (spacing * 3)) / 4;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: List.generate(
-            items.length,
-            (index) {
-              final item = items[index];
-
-              return Padding(
-                padding: EdgeInsets.only(
-                  right: index == items.length - 1
-                      ? 0
-                      : spacing,
-                ),
-                child: SizedBox(
-                  width: itemWidth,
-                  child: _buildQuickAccessItem(item),
-                ),
-              );
-            },
-          ),
+          children: List.generate(items.length, (index) {
+            final item = items[index];
+            return Padding(
+              padding: EdgeInsets.only(
+                right: index == items.length - 1 ? 0 : spacing,
+              ),
+              child: SizedBox(
+                width: itemWidth,
+                child: _buildQuickAccessItem(item),
+              ),
+            );
+          }),
         );
       },
     );
   }
 
-  Widget _buildQuickAccessItem(
-    _QuickAccessItem item,
-  ) {
+  Widget _buildQuickAccessItem(_QuickAccessItem item) {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () {},
       child: Container(
         height: 77,
-        padding: const EdgeInsets.symmetric(
-          horizontal: 3,
-          vertical: 8,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
         decoration: BoxDecoration(
           color: item.background,
           borderRadius: BorderRadius.circular(12),
@@ -871,15 +725,9 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                 shape: BoxShape.circle,
                 color: Colors.white.withValues(alpha: 0.9),
               ),
-              child: Icon(
-                item.icon,
-                color: item.iconColor,
-                size: 15,
-              ),
+              child: Icon(item.icon, color: item.iconColor, size: 15),
             ),
-
             const SizedBox(height: 5),
-
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -904,16 +752,12 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
   // ===============================================================
   // BOTTOM NAVIGATION
   // ===============================================================
-
   Widget _buildBottomNavigation() {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
         border: const Border(
-          top: BorderSide(
-            color: Color(0xFFF2EFF2),
-            width: 1,
-          ),
+          top: BorderSide(color: Color(0xFFF2EFF2), width: 1),
         ),
         boxShadow: [
           BoxShadow(
@@ -943,9 +787,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                   label: 'Chat',
                 ),
               ),
-              Expanded(
-                child: _buildHomeNavItem(),
-              ),
+              Expanded(child: _buildHomeNavItem()),
               Expanded(
                 child: _buildNavItem(
                   index: 3,
@@ -973,12 +815,16 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
     required String label,
   }) {
     final bool selected = _selectedIndex == index;
-
     return InkWell(
       onTap: () {
-        setState(() {
-          _selectedIndex = index;
-        });
+        if (index == 4) {
+          _openProfile();
+          return;
+        }
+        debugPrint('[PregnantHomeScreen] Tab not connected: $label');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$label page is not available yet.')),
+        );
       },
       child: SizedBox(
         height: double.infinity,
@@ -988,21 +834,15 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
             Icon(
               icon,
               size: 19,
-              color: selected
-                  ? _darkPink
-                  : const Color(0xFF5C505A),
+              color: selected ? _darkPink : const Color(0xFF5C505A),
             ),
             const SizedBox(height: 3),
             Text(
               label,
               style: TextStyle(
-                color: selected
-                    ? _darkPink
-                    : const Color(0xFF5C505A),
+                color: selected ? _darkPink : const Color(0xFF5C505A),
                 fontSize: 8.5,
-                fontWeight: selected
-                    ? FontWeight.w700
-                    : FontWeight.w500,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ],
@@ -1031,8 +871,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
                 borderRadius: BorderRadius.circular(10),
                 boxShadow: [
                   BoxShadow(
-                    color:
-                        _darkPink.withValues(alpha: 0.20),
+                    color: _darkPink.withValues(alpha: 0.20),
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
@@ -1041,11 +880,7 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
               child: const Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.home_rounded,
-                    color: Colors.white,
-                    size: 19,
-                  ),
+                  Icon(Icons.home_rounded, color: Colors.white, size: 19),
                   SizedBox(height: 1),
                   Text(
                     'Home',
@@ -1068,13 +903,11 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
 // =================================================================
 // QUICK ACCESS MODEL
 // =================================================================
-
 class _QuickAccessItem {
   final String title;
   final IconData icon;
   final Color background;
   final Color iconColor;
-
   const _QuickAccessItem({
     required this.title,
     required this.icon,

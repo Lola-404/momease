@@ -31,6 +31,17 @@ dev_dependencies:
   # Flutter Code Analysis
   flutter_lints: ^6.0.0
 
+  # MomEase App Launcher Icon
+  flutter_launcher_icons: ^0.14.4
+
+# App Launcher Icon Configuration
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/images/app_icon.png"
+  adaptive_icon_background: "#FCE3F5"
+  adaptive_icon_foreground: "assets/images/app_icon.png"
+
 flutter:
   uses-material-design: true
 
