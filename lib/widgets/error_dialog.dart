@@ -201,7 +201,7 @@ class MomEaseErrorDialog extends StatelessWidget {
               top: 0,
               child: IgnorePointer(
                 child: Image.asset(
-                  'assets/images/bunny_error_message.png',
+                  'assets/images/bunny/bunny_error_message.png',
                   width: bunnySize,
                   height: bunnySize,
                   fit: BoxFit.contain,

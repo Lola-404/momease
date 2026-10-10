@@ -18,11 +18,23 @@ dependencies:
   # Supabase Authentication and Database
   supabase_flutter: ^2.18.0
 
-  # HTTP Requests for Address Autocomplete
+  # HTTP Requests for API Integration
   http: ^1.5.0
 
   # Deep Link Handling for Provider Invitation
   app_links: ^7.2.1
+
+  # SOS Emergency - OpenStreetMap Display
+  flutter_map: ^8.2.2
+
+  # SOS Emergency - Geographic Coordinates
+  latlong2: ^0.9.1
+
+  # SOS Emergency - GPS and Location Permission
+  geolocator: ^14.0.2
+
+  # SOS Emergency - Phone Dialer
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
@@ -48,3 +60,6 @@ flutter:
   # MomEase Image Assets
   assets:
     - assets/images/
+    - assets/images/branding/
+    - assets/images/bunny/
+    - assets/images/auth/

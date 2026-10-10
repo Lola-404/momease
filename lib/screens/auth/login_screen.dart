@@ -470,7 +470,7 @@ class _LoginScreenState extends State<LoginScreen> {
               // ==============================================================
               Positioned.fill(
                 child: Image.asset(
-                  'assets/images/auth_background.png',
+                  'assets/images/auth/auth_background.png',
 
                   fit: BoxFit.cover,
 
@@ -525,7 +525,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     // ========================================
                                     Center(
                                       child: Image.asset(
-                                        'assets/images/momease_logo.png',
+                                        'assets/images/branding/momease_logo.png',
 
                                         width: logoWidth,
 
@@ -817,7 +817,7 @@ class _LoginScreenState extends State<LoginScreen> {
             bottom: 0,
 
             child: Image.asset(
-              'assets/images/bunny_with_heart.png',
+              'assets/images/bunny/bunny_with_heart.png',
 
               width: actualBunnyWidth,
 
@@ -1011,7 +1011,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
           children: [
             Image.asset(
-              'assets/images/google_icon.png',
+              'assets/images/branding/google_icon.png',
 
               width: AppStyles.googleIconSize,
 

@@ -1,4 +1,47 @@
+
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- ============================================================= -->
+    <!-- INTERNET PERMISSION -->
+    <!-- ============================================================= -->
+    <!--
+        Required for:
+        1. Supabase Authentication and Database
+        2. OpenStreetMap map tiles
+        3. Nominatim reverse geocoding
+        4. Overpass API hospital search
+        5. Other HTTPS API requests
+    -->
+
+    <uses-permission
+        android:name="android.permission.INTERNET" />
+
+    <!-- ============================================================= -->
+    <!-- SOS EMERGENCY LOCATION PERMISSIONS -->
+    <!-- ============================================================= -->
+    <!--
+        ACCESS_FINE_LOCATION:
+        Requests precise GPS coordinates for SOS assistance.
+
+        ACCESS_COARSE_LOCATION:
+        Allows approximate location access when precise
+        location is unavailable or not granted.
+
+        Runtime permission will be handled by Geolocator.
+
+        Background location permission is not required
+        because the SOS screen uses foreground location.
+    -->
+
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <uses-permission
+        android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- ============================================================= -->
+    <!-- MOMEASE APPLICATION -->
+    <!-- ============================================================= -->
 
     <application
         android:label="momease"
@@ -45,7 +88,8 @@
             <!-- ========================================================= -->
 
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
+                <action
+                    android:name="android.intent.action.MAIN" />
 
                 <category
                     android:name="android.intent.category.LAUNCHER" />
@@ -103,6 +147,11 @@
     <!-- ============================================================= -->
 
     <queries>
+
+        <!-- ========================================================= -->
+        <!-- TEXT PROCESSING -->
+        <!-- ========================================================= -->
+
         <intent>
             <action
                 android:name="android.intent.action.PROCESS_TEXT" />
@@ -110,6 +159,34 @@
             <data
                 android:mimeType="text/plain" />
         </intent>
+
+        <!-- ========================================================= -->
+        <!-- SOS EMERGENCY PHONE DIALER -->
+        <!-- ========================================================= -->
+        <!--
+            Allows url_launcher to check whether a phone
+            dialer is available for tel: links.
+
+            Opening the dialer does not require
+            CALL_PHONE permission.
+        -->
+
+        <intent>
+            <action
+                android:name="android.intent.action.VIEW" />
+
+            <data
+                android:scheme="tel" />
+        </intent>
+
+        <intent>
+            <action
+                android:name="android.intent.action.DIAL" />
+
+            <data
+                android:scheme="tel" />
+        </intent>
+
     </queries>
 
 </manifest>

@@ -185,7 +185,7 @@ class MomEaseSuccessDialog extends StatelessWidget {
               top: 0,
               child: IgnorePointer(
                 child: Image.asset(
-                  'assets/images/bunny_success_message.png',
+                  'assets/images/bunny/bunny_success_message.png',
                   width: bunnySize,
                   height: bunnySize,
                   fit: BoxFit.contain,

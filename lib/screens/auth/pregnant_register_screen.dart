@@ -199,7 +199,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
     required bool requiresEmailConfirmation,
   }) async {
     await _showStatusDialog(
-      imagePath: 'assets/images/bunny_success_message.png',
+      imagePath: 'assets/images/bunny/bunny_success_message.png',
       title: 'Success',
       message: requiresEmailConfirmation
           ? 'Account created!\nPlease verify your email.'
@@ -209,7 +209,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
 
   Future<void> _showErrorDialog(String message) async {
     await _showStatusDialog(
-      imagePath: 'assets/images/bunny_error_message.png',
+      imagePath: 'assets/images/bunny/bunny_error_message.png',
       title: 'Oops!',
       message: message,
     );
@@ -626,7 +626,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
               // ==============================================================
               Positioned.fill(
                 child: Image.asset(
-                  'assets/images/auth_background.png',
+                  'assets/images/auth/auth_background.png',
 
                   fit: BoxFit.cover,
 
@@ -726,7 +726,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
                                       // ======================================
                                       Center(
                                         child: Image.asset(
-                                          'assets/images/momease_logo.png',
+                                          'assets/images/branding/momease_logo.png',
 
                                           width: logoWidth,
 
@@ -1128,7 +1128,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
             bottom: 0,
 
             child: Image.asset(
-              'assets/images/bunny_with_note.png',
+              'assets/images/bunny/bunny_with_note.png',
 
               width: actualBunnyWidth,
 
@@ -1378,7 +1378,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
 
           children: [
             Image.asset(
-              'assets/images/google_icon.png',
+              'assets/images/branding/google_icon.png',
 
               width: AppStyles.googleIconSize,
 

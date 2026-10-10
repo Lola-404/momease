@@ -467,7 +467,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
               // ==============================================================
               Positioned.fill(
                 child: Image.asset(
-                  'assets/images/auth_background.png',
+                  'assets/images/auth/auth_background.png',
                   fit: BoxFit.cover,
                   alignment: Alignment.center,
                 ),
@@ -513,7 +513,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
                                       // ======================================
                                       Center(
                                         child: Image.asset(
-                                          'assets/images/momease_logo.png',
+                                          'assets/images/branding/momease_logo.png',
                                           width: logoWidth,
                                           fit: BoxFit.contain,
                                         ),
@@ -815,7 +815,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
             right: 0,
             bottom: 0,
             child: Image.asset(
-              'assets/images/bunny_with_note.png',
+              'assets/images/bunny/bunny_with_note.png',
               width: bunnyWidth,
               fit: BoxFit.contain,
             ),
@@ -1144,7 +1144,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Image.asset(
-              'assets/images/google_icon.png',
+              'assets/images/branding/google_icon.png',
               width: AppStyles.googleIconSize,
               height: AppStyles.googleIconSize,
               fit: BoxFit.contain,

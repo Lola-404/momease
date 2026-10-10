@@ -37,7 +37,7 @@ class EmailVerifiedScreen extends StatelessWidget {
               // =========================================================
               Positioned.fill(
                 child: Image.asset(
-                  'assets/images/auth_background.png',
+                  'assets/images/auth/auth_background.png',
                   fit: BoxFit.cover,
                   alignment: Alignment.center,
                 ),
@@ -63,7 +63,7 @@ class EmailVerifiedScreen extends StatelessWidget {
                           // MOM EASE LOGO
                           // =================================================
                           Image.asset(
-                            'assets/images/momease_logo.png',
+                            'assets/images/branding/momease_logo.png',
                             width: (screenWidth * 0.48).clamp(175.0, 220.0),
                             fit: BoxFit.contain,
                           ),
@@ -216,7 +216,7 @@ class EmailVerifiedScreen extends StatelessWidget {
                                 top: 0,
                                 child: IgnorePointer(
                                   child: Image.asset(
-                                    'assets/images/bunny_success_message.png',
+                                    'assets/images/bunny/bunny_success_message.png',
                                     width: bunnySize,
                                     height: bunnySize,
                                     fit: BoxFit.contain,

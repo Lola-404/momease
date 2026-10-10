@@ -483,7 +483,7 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
               // Background image
               Positioned.fill(
                 child: Image.asset(
-                  'assets/images/auth_background.png',
+                  'assets/images/auth/auth_background.png',
                   fit: BoxFit.cover,
                   alignment: Alignment.center,
                 ),
@@ -521,7 +521,7 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
                                   children: [
                                     Center(
                                       child: Image.asset(
-                                        'assets/images/momease_logo.png',
+                                        'assets/images/branding/momease_logo.png',
                                         width: logoWidth,
                                         fit: BoxFit.contain,
                                       ),
@@ -619,7 +619,7 @@ class _ProviderRegisterScreenState extends State<ProviderRegisterScreen> {
             right: 0,
             bottom: 0,
             child: Image.asset(
-              'assets/images/bunny_with_note.png',
+              'assets/images/bunny/bunny_with_note.png',
               width: bunnyWidth,
               fit: BoxFit.contain,
             ),

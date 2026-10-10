@@ -303,7 +303,7 @@ class _ForgotPasswordScreenState
                                 Center(
                                   child:
                                       Image.asset(
-                                    'assets/images/momease_logo.png',
+                                    'assets/images/branding/momease_logo.png',
                                     width:
                                         logoWidth,
                                     fit: BoxFit
@@ -478,7 +478,7 @@ class _ForgotPasswordScreenState
   Widget _buildBackground() {
     return Positioned.fill(
       child: Image.asset(
-        'assets/images/auth_background.png',
+        'assets/images/auth/auth_background.png',
         fit: BoxFit.cover,
         alignment: Alignment.center,
       ),
@@ -562,7 +562,7 @@ class _ForgotPasswordScreenState
             right: 0,
             bottom: 0,
             child: Image.asset(
-              'assets/images/bunny_question.png',
+              'assets/images/bunny/bunny_question.png',
               width: bunnyWidth,
               fit: BoxFit.contain,
             ),

@@ -27,7 +27,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       role: 'pregnant_woman',
       title: 'Pregnant Mother',
       description: 'Track pregnancy, health,\nand support',
-      imagePath: 'assets/images/role_pregnant_woman.png',
+      imagePath: 'assets/images/auth/role_pregnant_woman.png',
       borderColor: Color(0xFFFFB5D3),
       imageBackground: AppStyles.softPinkBackground,
     ),
@@ -43,7 +43,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       role: 'confinement_provider',
       title: 'Recovery Centre',
       description: 'Provide care services and\nconnect with mothers',
-      imagePath: 'assets/images/role_recovery_centre.png',
+      imagePath: 'assets/images/auth/role_recovery_centre.png',
       borderColor: Color(0xFFBFDDFD),
       imageBackground: AppStyles.softBlueBackground,
     ),
@@ -219,7 +219,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               // ==============================================================
               Positioned.fill(
                 child: Image.asset(
-                  'assets/images/auth_background.png',
+                  'assets/images/auth/auth_background.png',
                   fit: BoxFit.cover,
                   alignment: Alignment.center,
                 ),
@@ -260,7 +260,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                                     // ========================================
                                     Center(
                                       child: Image.asset(
-                                        'assets/images/momease_logo.png',
+                                        'assets/images/branding/momease_logo.png',
                                         width: logoWidth,
                                         fit: BoxFit.contain,
                                       ),
@@ -427,7 +427,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
             right: 0,
             bottom: 0,
             child: Image.asset(
-              'assets/images/bunny_hi.png',
+              'assets/images/bunny/bunny_hi.png',
               width: actualBunnyWidth,
               fit: BoxFit.contain,
             ),
