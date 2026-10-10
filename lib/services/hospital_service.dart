@@ -11,7 +11,11 @@ import 'package:url_launcher/url_launcher.dart';
 /// This enum distinguishes hospitals with explicitly tagged
 /// emergency facilities from hospitals whose emergency
 /// capabilities are unknown.
-enum HospitalEmergencyStatus { confirmed, unavailable, unknown }
+enum HospitalEmergencyStatus {
+  confirmed,
+  unavailable,
+  unknown,
+}
 
 /// Represents a hospital returned by OpenStreetMap.
 class NearbyHospital {
@@ -43,7 +47,8 @@ class NearbyHospital {
 
   /// True if the hospital has a phone number.
   bool get hasPhoneNumber {
-    return phoneNumber != null && phoneNumber!.trim().isNotEmpty;
+    return phoneNumber != null &&
+        phoneNumber!.trim().isNotEmpty;
   }
 
   /// True if OSM explicitly indicates emergency services.
@@ -120,7 +125,9 @@ class HospitalSearchResult {
 
   /// Hospitals with a publicly listed telephone number.
   List<NearbyHospital> get callableHospitals {
-    return hospitals.where((hospital) => hospital.hasPhoneNumber).toList();
+    return hospitals
+        .where((hospital) => hospital.hasPhoneNumber)
+        .toList();
   }
 
   /// Closest hospital by straight-line distance.
@@ -131,7 +138,9 @@ class HospitalSearchResult {
     if (hospitals.isEmpty) return null;
 
     final sorted = [...hospitals]
-      ..sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
+      ..sort(
+        (a, b) => a.distanceMeters.compareTo(b.distanceMeters),
+      );
 
     return sorted.first;
   }
@@ -142,7 +151,9 @@ class HospitalSearchResult {
 
     if (callable.isEmpty) return null;
 
-    callable.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
+    callable.sort(
+      (a, b) => a.distanceMeters.compareTo(b.distanceMeters),
+    );
 
     return callable.first;
   }
@@ -153,13 +164,16 @@ class HospitalSearchResult {
     final eligible = hospitals
         .where(
           (hospital) =>
-              hospital.hasPhoneNumber && hospital.hasConfirmedEmergency,
+              hospital.hasPhoneNumber &&
+              hospital.hasConfirmedEmergency,
         )
         .toList();
 
     if (eligible.isEmpty) return null;
 
-    eligible.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
+    eligible.sort(
+      (a, b) => a.distanceMeters.compareTo(b.distanceMeters),
+    );
 
     return eligible.first;
   }
@@ -170,7 +184,8 @@ class HospitalSearchResult {
   /// telephone numbers. Otherwise uses the nearest
   /// callable hospital as a fallback.
   NearbyHospital? get recommendedHospital {
-    return nearestConfirmedEmergencyHospital ?? nearestCallableHospital;
+    return nearestConfirmedEmergencyHospital ??
+        nearestCallableHospital;
   }
 }
 
@@ -199,11 +214,17 @@ class HospitalService {
   static const String _fallbackOverpassUrl =
       'https://overpass-api.de/api/interpreter';
 
-  static const Duration _requestTimeout = Duration(seconds: 18);
+  static const Duration _requestTimeout =
+      Duration(seconds: 18);
 
-  static const Duration _cacheDuration = Duration(minutes: 5);
+  static const Duration _cacheDuration =
+      Duration(minutes: 5);
 
-  static const List<int> _searchRadii = [5000, 10000, 20000];
+  static const List<int> _searchRadii = [
+    5000,
+    10000,
+    20000,
+  ];
 
   static const Distance _distanceCalculator = Distance();
 
@@ -214,7 +235,7 @@ class HospitalService {
   double? _cachedLongitude;
 
   HospitalService({http.Client? httpClient})
-    : _httpClient = httpClient ?? http.Client();
+      : _httpClient = httpClient ?? http.Client();
 
   /// Searches nearby hospitals.
   ///
@@ -227,12 +248,17 @@ class HospitalService {
     required double longitude,
     bool forceRefresh = false,
   }) async {
-    debugPrint('[HospitalService] Starting nearby hospital search');
+    debugPrint(
+      '[HospitalService] Starting nearby hospital search',
+    );
 
     _validateCoordinates(latitude, longitude);
 
-    if (!forceRefresh && _canUseCache(latitude, longitude)) {
-      debugPrint('[HospitalService] Returning cached hospital results');
+    if (!forceRefresh &&
+        _canUseCache(latitude, longitude)) {
+      debugPrint(
+        '[HospitalService] Returning cached hospital results',
+      );
 
       return _cachedResult!;
     }
@@ -241,7 +267,9 @@ class HospitalService {
     HospitalSearchResult? lastSuccessfulResult;
 
     for (final radius in _searchRadii) {
-      debugPrint('[HospitalService] Searching within ${radius ~/ 1000} km');
+      debugPrint(
+        '[HospitalService] Searching within ${radius ~/ 1000} km',
+      );
 
       try {
         final hospitals = await _queryHospitals(
@@ -275,12 +303,18 @@ class HospitalService {
       } on HospitalServiceException catch (error) {
         lastError = error;
 
-        debugPrint('[HospitalService] Search failed: ${error.message}');
+        debugPrint(
+          '[HospitalService] Search failed: ${error.message}',
+        );
       }
     }
 
     if (lastSuccessfulResult != null) {
-      _saveCache(lastSuccessfulResult, latitude, longitude);
+      _saveCache(
+        lastSuccessfulResult,
+        latitude,
+        longitude,
+      );
 
       return lastSuccessfulResult;
     }
@@ -320,8 +354,7 @@ class HospitalService {
     required double longitude,
     required int radiusMeters,
   }) async {
-    final query =
-        '''
+    final query = '''
 [out:json][timeout:15];
 (
   node["amenity"="hospital"](around:$radiusMeters,$latitude,$longitude);
@@ -331,22 +364,30 @@ class HospitalService {
 out center tags;
 ''';
 
-    final endpoints = [_primaryOverpassUrl, _fallbackOverpassUrl];
+    final endpoints = [
+      _primaryOverpassUrl,
+      _fallbackOverpassUrl,
+    ];
 
     HospitalServiceException? lastError;
 
     for (final endpoint in endpoints) {
       try {
-        debugPrint('[HospitalService] Sending Overpass request');
+        debugPrint(
+          '[HospitalService] Sending Overpass request',
+        );
 
         final response = await _httpClient
             .post(
               Uri.parse(endpoint),
               headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
+                'Content-Type':
+                    'application/x-www-form-urlencoded',
                 'Accept': 'application/json',
               },
-              body: {'data': query},
+              body: {
+                'data': query,
+              },
             )
             .timeout(_requestTimeout);
 
@@ -405,25 +446,36 @@ out center tags;
           }
         }
 
-        hospitals.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
+        hospitals.sort(
+          (a, b) =>
+              a.distanceMeters.compareTo(b.distanceMeters),
+        );
 
-        debugPrint('[HospitalService] Overpass request successful');
+        debugPrint(
+          '[HospitalService] Overpass request successful',
+        );
 
         return hospitals;
       } on TimeoutException {
-        debugPrint('[HospitalService] Overpass request timed out');
+        debugPrint(
+          '[HospitalService] Overpass request timed out',
+        );
 
         lastError = const HospitalServiceException(
           'Hospital search timed out. Please try again.',
         );
       } on FormatException {
-        debugPrint('[HospitalService] Invalid Overpass JSON response');
+        debugPrint(
+          '[HospitalService] Invalid Overpass JSON response',
+        );
 
         lastError = const HospitalServiceException(
           'Unable to read hospital information.',
         );
       } catch (error) {
-        debugPrint('[HospitalService] Overpass request error: $error');
+        debugPrint(
+          '[HospitalService] Overpass request error: $error',
+        );
 
         lastError = const HospitalServiceException(
           'Unable to connect to the hospital search service.',
@@ -432,7 +484,9 @@ out center tags;
     }
 
     throw lastError ??
-        const HospitalServiceException('Unable to retrieve nearby hospitals.');
+        const HospitalServiceException(
+          'Unable to retrieve nearby hospitals.',
+        );
   }
 
   /// Converts an Overpass element into a hospital object.
@@ -455,10 +509,17 @@ out center tags;
     }
 
     final tags = rawTags.map(
-      (key, value) => MapEntry(key.toString(), value.toString()),
+      (key, value) => MapEntry(
+        key.toString(),
+        value.toString(),
+      ),
     );
 
-    final name = _firstNonEmpty(tags, ['name:en', 'name', 'official_name']);
+    final name = _firstNonEmpty(tags, [
+      'name:en',
+      'name',
+      'official_name',
+    ]);
 
     if (name == null) {
       return null;
@@ -469,7 +530,8 @@ out center tags;
     double? latitude;
     double? longitude;
 
-    if (element['lat'] is num && element['lon'] is num) {
+    if (element['lat'] is num &&
+        element['lon'] is num) {
       latitude = (element['lat'] as num).toDouble();
       longitude = (element['lon'] as num).toDouble();
     } else if (rawCenter is Map) {
@@ -498,9 +560,14 @@ out center tags;
       'contact:mobile',
     ]);
 
-    final website = _firstNonEmpty(tags, ['contact:website', 'website']);
+    final website = _firstNonEmpty(tags, [
+      'contact:website',
+      'website',
+    ]);
 
-    final openingHours = _firstNonEmpty(tags, ['opening_hours']);
+    final openingHours = _firstNonEmpty(tags, [
+      'opening_hours',
+    ]);
 
     final address = _buildAddress(tags);
 
@@ -521,8 +588,11 @@ out center tags;
   }
 
   /// Reads emergency facility information from OSM tags.
-  HospitalEmergencyStatus _readEmergencyStatus(Map<String, String> tags) {
-    final emergency = tags['emergency']?.trim().toLowerCase();
+  HospitalEmergencyStatus _readEmergencyStatus(
+    Map<String, String> tags,
+  ) {
+    final emergency =
+        tags['emergency']?.trim().toLowerCase();
 
     if (emergency == 'yes') {
       return HospitalEmergencyStatus.confirmed;
@@ -537,7 +607,9 @@ out center tags;
 
   /// Builds a readable address using available OSM tags.
   String? _buildAddress(Map<String, String> tags) {
-    final fullAddress = _firstNonEmpty(tags, ['addr:full']);
+    final fullAddress = _firstNonEmpty(tags, [
+      'addr:full',
+    ]);
 
     if (fullAddress != null) {
       return fullAddress;
@@ -545,17 +617,30 @@ out center tags;
 
     final parts = <String>[];
 
-    final houseNumber = _firstNonEmpty(tags, ['addr:housenumber']);
+    final houseNumber = _firstNonEmpty(tags, [
+      'addr:housenumber',
+    ]);
 
-    final street = _firstNonEmpty(tags, ['addr:street']);
+    final street = _firstNonEmpty(tags, [
+      'addr:street',
+    ]);
 
-    final suburb = _firstNonEmpty(tags, ['addr:suburb', 'addr:neighbourhood']);
+    final suburb = _firstNonEmpty(tags, [
+      'addr:suburb',
+      'addr:neighbourhood',
+    ]);
 
-    final city = _firstNonEmpty(tags, ['addr:city']);
+    final city = _firstNonEmpty(tags, [
+      'addr:city',
+    ]);
 
-    final postcode = _firstNonEmpty(tags, ['addr:postcode']);
+    final postcode = _firstNonEmpty(tags, [
+      'addr:postcode',
+    ]);
 
-    final state = _firstNonEmpty(tags, ['addr:state']);
+    final state = _firstNonEmpty(tags, [
+      'addr:state',
+    ]);
 
     if (houseNumber != null) {
       parts.add(houseNumber);
@@ -589,7 +674,10 @@ out center tags;
   }
 
   /// Returns the first available non-empty tag.
-  String? _firstNonEmpty(Map<String, String> tags, List<String> keys) {
+  String? _firstNonEmpty(
+    Map<String, String> tags,
+    List<String> keys,
+  ) {
     for (final key in keys) {
       final value = tags[key]?.trim();
 
@@ -605,14 +693,18 @@ out center tags;
   ///
   /// Does not automatically place a phone call.
   /// The user confirms the call in the dialer.
-  Future<bool> openHospitalDialer(NearbyHospital hospital) async {
+  Future<bool> openHospitalDialer(
+    NearbyHospital hospital,
+  ) async {
     if (!hospital.hasPhoneNumber) {
       throw const HospitalServiceException(
         'This hospital does not have a listed phone number.',
       );
     }
 
-    debugPrint('[HospitalService] Opening hospital phone dialer');
+    debugPrint(
+      '[HospitalService] Opening hospital phone dialer',
+    );
 
     return openPhoneDialer(hospital.phoneNumber!);
   }
@@ -628,19 +720,28 @@ out center tags;
   Future<bool> openPhoneDialer(String phoneNumber) async {
     final firstNumber = phoneNumber.split(';').first.trim();
 
-    final normalizedNumber = firstNumber.replaceAll(RegExp(r'[^\d+]'), '');
+    final normalizedNumber = firstNumber.replaceAll(
+      RegExp(r'[^\d+]'),
+      '',
+    );
 
     if (normalizedNumber.isEmpty ||
-        !RegExp(r'^\+?\d{3,15}$').hasMatch(normalizedNumber)) {
+        !RegExp(r'^\+?\d{3,15}$')
+            .hasMatch(normalizedNumber)) {
       throw const HospitalServiceException(
         'The hospital phone number is invalid.',
       );
     }
 
-    final uri = Uri(scheme: 'tel', path: normalizedNumber);
+    final uri = Uri(
+      scheme: 'tel',
+      path: normalizedNumber,
+    );
 
     try {
-      debugPrint('[HospitalService] Launching phone dialer');
+      debugPrint(
+        '[HospitalService] Launching phone dialer',
+      );
 
       final launched = await launchUrl(
         uri,
@@ -657,7 +758,9 @@ out center tags;
     } on HospitalServiceException {
       rethrow;
     } catch (error) {
-      debugPrint('[HospitalService] Phone dialer failed: $error');
+      debugPrint(
+        '[HospitalService] Phone dialer failed: $error',
+      );
 
       throw const HospitalServiceException(
         'Unable to open the phone dialer. '
@@ -667,26 +770,38 @@ out center tags;
   }
 
   /// Validates GPS coordinates.
-  void _validateCoordinates(double latitude, double longitude) {
+  void _validateCoordinates(
+    double latitude,
+    double longitude,
+  ) {
     if (!latitude.isFinite ||
         !longitude.isFinite ||
         latitude < -90 ||
         latitude > 90 ||
         longitude < -180 ||
         longitude > 180) {
-      throw const HospitalServiceException('Invalid GPS coordinates.');
+      throw const HospitalServiceException(
+        'Invalid GPS coordinates.',
+      );
     }
   }
 
   /// Checks whether cached results can be reused.
-  bool _canUseCache(double latitude, double longitude) {
+  bool _canUseCache(
+    double latitude,
+    double longitude,
+  ) {
     final result = _cachedResult;
 
-    if (result == null || _cachedLatitude == null || _cachedLongitude == null) {
+    if (result == null ||
+        _cachedLatitude == null ||
+        _cachedLongitude == null) {
       return false;
     }
 
-    final cacheAge = DateTime.now().difference(result.searchedAt);
+    final cacheAge = DateTime.now().difference(
+      result.searchedAt,
+    );
 
     if (cacheAge > _cacheDuration) {
       return false;
@@ -713,7 +828,9 @@ out center tags;
     _cachedLatitude = latitude;
     _cachedLongitude = longitude;
 
-    debugPrint('[HospitalService] Hospital results cached');
+    debugPrint(
+      '[HospitalService] Hospital results cached',
+    );
   }
 
   /// Clears cached hospital results.
@@ -722,12 +839,16 @@ out center tags;
     _cachedLatitude = null;
     _cachedLongitude = null;
 
-    debugPrint('[HospitalService] Hospital cache cleared');
+    debugPrint(
+      '[HospitalService] Hospital cache cleared',
+    );
   }
 
   /// Closes the HTTP client.
   void dispose() {
-    debugPrint('[HospitalService] Disposing HTTP client');
+    debugPrint(
+      '[HospitalService] Disposing HTTP client',
+    );
 
     _httpClient.close();
   }
