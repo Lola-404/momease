@@ -37,8 +37,6 @@ class _ProviderSetPasswordScreenState extends State<ProviderSetPasswordScreen> {
   // ===============================================================
   // COLORS
   // ===============================================================
-  static const Color _pink = Color(0xFFF52E91);
-  static const Color _darkPink = Color(0xFFD91C78);
   static const Color _navy = Color(0xFF252947);
   // ===============================================================
   // INIT

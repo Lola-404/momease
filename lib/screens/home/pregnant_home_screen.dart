@@ -19,12 +19,8 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
     );
   }
 
-  static const Color _navy = Color(0xFF17214A);
   static const Color _pink = Color(0xFFF52E91);
   static const Color _darkPink = Color(0xFFD91C78);
-  static const Color _purple = Color(0xFF9D63D8);
-  static const Color _grey = Color(0xFF8B8793);
-  static const Color _lightGrey = Color(0xFFF6F4F6);
   static const Color _green = Color(0xFF3BB54A);
   // ===============================================================
   // BUILD
