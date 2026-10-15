@@ -30,7 +30,7 @@ Future<void> main() async {
 }
 
 // ===============================================================
-// MOM EASE APPLICATION
+// MOMEASE APPLICATION
 // ===============================================================
 
 class MomEaseApp extends StatefulWidget {
@@ -64,12 +64,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
   StreamSubscription<Uri>? _appLinksSubscription;
 
   static const String _callbackScheme = 'io.momease.app';
-
   static const String _callbackHost = 'login-callback';
 
   static const String _providerInvitationPath = '/provider-invite';
 
-  // New path for Forgot Password.
   static const String _resetPasswordPath = '/reset-password';
 
   // =============================================================
@@ -77,11 +75,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
   // =============================================================
 
   bool _providerInvitationPending = false;
-
   bool _checkingProviderInvitation = false;
-
   bool _providerSetPasswordScreenShown = false;
-
   bool _providerPasswordSetupCompleted = false;
 
   Timer? _invitationSessionTimer;
@@ -94,11 +89,29 @@ class _MomEaseAppState extends State<MomEaseApp> {
   // PASSWORD RECOVERY STATE
   // =============================================================
 
-  // True only after Supabase emits passwordRecovery.
+  /// True when MomEase receives:
+  ///
+  /// io.momease.app://login-callback/reset-password
+  bool _passwordRecoveryLinkReceived = false;
+
+  /// True after Supabase confirms password recovery.
   bool _passwordRecoveryAuthorized = false;
 
-  // Prevent opening the reset screen multiple times.
+  /// Prevent duplicate navigation.
   bool _resetPasswordScreenShown = false;
+
+  /// Short retry timer used because Android AppLinks and
+  /// Supabase recovery authentication may complete at slightly
+  /// different times when the app is resumed from email.
+  Timer? _passwordRecoveryTimer;
+
+  int _passwordRecoveryAttempt = 0;
+
+  static const int _maxPasswordRecoveryAttempts = 20;
+
+  static const Duration _passwordRecoveryRetryInterval = Duration(
+    milliseconds: 300,
+  );
 
   // =============================================================
   // INITIALIZATION
@@ -111,7 +124,6 @@ class _MomEaseAppState extends State<MomEaseApp> {
     debugPrint('[APP] MomEase application initialized.');
 
     _listenToAuthChanges();
-
     _initializeDeepLinks();
   }
 
@@ -122,7 +134,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
   Future<void> _initializeDeepLinks() async {
     debugPrint('[DEEP LINK] Initializing deep link listener.');
 
-    // Listen for links received while the app is running.
+    // -----------------------------------------------------------
+    // APP ALREADY RUNNING / BACKGROUND
+    // -----------------------------------------------------------
+
     _appLinksSubscription = _appLinks.uriLinkStream.listen(
       (Uri uri) {
         debugPrint('[DEEP LINK] Incoming link received.');
@@ -139,7 +154,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
       },
     );
 
-    // Check whether the app was opened from a link.
+    // -----------------------------------------------------------
+    // COLD START
+    // -----------------------------------------------------------
+
     try {
       final Uri? initialUri = await _appLinks.getInitialLink();
 
@@ -169,12 +187,17 @@ class _MomEaseAppState extends State<MomEaseApp> {
   void _handleIncomingLink(Uri uri) {
     if (!mounted) return;
 
-    // Never log full callback URLs.
-    // They may contain authentication tokens or codes.
+    // Never log the complete callback URL because it may contain
+    // authentication credentials.
     debugPrint(
       '[DEEP LINK] Scheme: ${uri.scheme}, '
-      'Host: ${uri.host}, Path: ${uri.path}',
+      'Host: ${uri.host}, '
+      'Path: ${uri.path}',
     );
+
+    // -----------------------------------------------------------
+    // VALIDATE MOMEASE CALLBACK
+    // -----------------------------------------------------------
 
     if (uri.scheme != _callbackScheme || uri.host != _callbackHost) {
       debugPrint('[DEEP LINK] Ignored unrelated deep link.');
@@ -201,24 +224,17 @@ class _MomEaseAppState extends State<MomEaseApp> {
     if (uri.path == _resetPasswordPath) {
       debugPrint('[DEEP LINK] Password recovery route detected.');
 
-      // Do not open the Reset Password screen here.
-      //
-      // Supabase must validate the recovery credentials
-      // and emit AuthChangeEvent.passwordRecovery.
-      //
-      // The Auth event may arrive before or after this
-      // AppLinks event, so navigation is handled by the
-      // authentication listener.
+      _passwordRecoveryLinkReceived = true;
 
-      if (_passwordRecoveryAuthorized) {
-        debugPrint('[RESET PASSWORD] Recovery already authorized.');
+      debugPrint('[RESET PASSWORD] Recovery link received.');
 
-        _showResetPasswordScreen();
-      } else {
-        debugPrint(
-          '[RESET PASSWORD] Waiting for Supabase recovery verification.',
-        );
-      }
+      // First immediate check.
+      _tryOpenResetPasswordScreen();
+
+      // Android may resume MomEase before Supabase has completely
+      // processed the recovery credentials. Start a short retry
+      // window so the user does not have to close/reopen the app.
+      _startPasswordRecoveryReadinessCheck();
 
       return;
     }
@@ -230,7 +246,6 @@ class _MomEaseAppState extends State<MomEaseApp> {
     debugPrint('[DEEP LINK] Normal authentication callback detected.');
 
     // Existing email verification remains independent.
-    // Do not open Provider Set Password or Reset Password.
   }
 
   // =============================================================
@@ -243,7 +258,6 @@ class _MomEaseAppState extends State<MomEaseApp> {
     _authSubscription = _supabase.auth.onAuthStateChange.listen(
       (AuthState authState) {
         final AuthChangeEvent event = authState.event;
-
         final Session? session = authState.session;
 
         debugPrint('[AUTH] Event received: $event');
@@ -255,9 +269,7 @@ class _MomEaseAppState extends State<MomEaseApp> {
         if (event == AuthChangeEvent.signedOut) {
           debugPrint('[AUTH] User signed out.');
 
-          // Clear password recovery authorization.
-          _passwordRecoveryAuthorized = false;
-          _resetPasswordScreenShown = false;
+          _clearPasswordRecoveryState();
 
           // Preserve existing Provider Invitation behavior.
           if (!_providerPasswordSetupCompleted) {
@@ -272,35 +284,64 @@ class _MomEaseAppState extends State<MomEaseApp> {
         // -------------------------------------------------------
 
         if (event == AuthChangeEvent.passwordRecovery) {
-          debugPrint('[RESET PASSWORD] Password recovery event received.');
+          debugPrint(
+            '[RESET PASSWORD] '
+            'Password recovery event received.',
+          );
 
           if (session == null || session.isExpired) {
-            debugPrint('[RESET PASSWORD] No valid recovery session.');
+            debugPrint(
+              '[RESET PASSWORD] '
+              'Recovery event has no valid session.',
+            );
 
             _passwordRecoveryAuthorized = false;
 
             return;
           }
 
-          // Do not interfere with Provider Invitation.
           if (_providerInvitationPending) {
             debugPrint(
-              '[RESET PASSWORD] Recovery navigation skipped '
-              'during Provider Invitation.',
+              '[RESET PASSWORD] '
+              'Provider Invitation is active. '
+              'Recovery navigation skipped.',
             );
 
             return;
           }
 
-          // Authorization comes from Supabase, not from
-          // the Deep Link path or a previous login session.
           _passwordRecoveryAuthorized = true;
 
-          debugPrint('[RESET PASSWORD] Recovery session validated.');
+          debugPrint(
+            '[RESET PASSWORD] '
+            'Recovery session validated.',
+          );
 
-          _showResetPasswordScreen();
+          _tryOpenResetPasswordScreen();
 
           return;
+        }
+
+        // -------------------------------------------------------
+        // RECOVERY SESSION MAY BECOME AVAILABLE DURING RESUME
+        // -------------------------------------------------------
+
+        if (_passwordRecoveryLinkReceived &&
+            session != null &&
+            !session.isExpired &&
+            !_resetPasswordScreenShown) {
+          debugPrint(
+            '[RESET PASSWORD] '
+            'Valid session detected while recovery is pending.',
+          );
+
+          // Do not treat a random existing login session as
+          // authorization immediately. The passwordRecovery event
+          // remains the preferred authorization signal.
+          //
+          // The readiness timer below provides the fallback for
+          // Android resume timing.
+          _tryOpenResetPasswordScreen();
         }
 
         // -------------------------------------------------------
@@ -312,7 +353,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
             (event == AuthChangeEvent.signedIn ||
                 event == AuthChangeEvent.initialSession ||
                 event == AuthChangeEvent.tokenRefreshed)) {
-          debugPrint('[AUTH] Session available for Provider check.');
+          debugPrint(
+            '[AUTH] '
+            'Session available for Provider check.',
+          );
 
           unawaited(_checkProviderInvitationAccount());
 
@@ -339,6 +383,192 @@ class _MomEaseAppState extends State<MomEaseApp> {
   }
 
   // =============================================================
+  // PASSWORD RECOVERY READINESS CHECK
+  // =============================================================
+
+  void _startPasswordRecoveryReadinessCheck() {
+    _passwordRecoveryTimer?.cancel();
+
+    _passwordRecoveryAttempt = 0;
+
+    debugPrint(
+      '[RESET PASSWORD] '
+      'Starting recovery readiness check.',
+    );
+
+    _passwordRecoveryTimer = Timer.periodic(_passwordRecoveryRetryInterval, (
+      Timer timer,
+    ) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (!_passwordRecoveryLinkReceived) {
+        debugPrint(
+          '[RESET PASSWORD] '
+          'Recovery link state cleared. '
+          'Stopping readiness check.',
+        );
+
+        timer.cancel();
+        return;
+      }
+
+      if (_resetPasswordScreenShown) {
+        debugPrint(
+          '[RESET PASSWORD] '
+          'Reset screen already shown. '
+          'Stopping readiness check.',
+        );
+
+        timer.cancel();
+        return;
+      }
+
+      _passwordRecoveryAttempt++;
+
+      final Session? session = _supabase.auth.currentSession;
+
+      final bool validSession = session != null && !session.isExpired;
+
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Readiness attempt '
+        '$_passwordRecoveryAttempt/'
+        '$_maxPasswordRecoveryAttempts. '
+        'Session valid: $validSession. '
+        'Authorized: $_passwordRecoveryAuthorized.',
+      );
+
+      // Preferred path:
+      // Supabase already emitted passwordRecovery.
+      if (_passwordRecoveryAuthorized && validSession) {
+        debugPrint(
+          '[RESET PASSWORD] '
+          'Recovery ready during retry.',
+        );
+
+        timer.cancel();
+
+        _tryOpenResetPasswordScreen();
+
+        return;
+      }
+
+      // -------------------------------------------------------
+      // ANDROID RESUME FALLBACK
+      // -------------------------------------------------------
+      //
+      // In some resume flows, Supabase may finish establishing
+      // the recovery session before the passwordRecovery event
+      // is observed by this widget.
+      //
+      // We only allow this fallback because:
+      //
+      // 1. The explicit /reset-password deep link was received.
+      // 2. A valid Supabase session exists.
+      // 3. We are not processing a Provider Invitation.
+      //
+      // A short delay is used first to give passwordRecovery
+      // event priority.
+
+      if (_passwordRecoveryAttempt >= 4 &&
+          validSession &&
+          !_providerInvitationPending) {
+        debugPrint(
+          '[RESET PASSWORD] '
+          'Valid session available after recovery '
+          'deep link. Applying resume fallback.',
+        );
+
+        _passwordRecoveryAuthorized = true;
+
+        timer.cancel();
+
+        _tryOpenResetPasswordScreen();
+
+        return;
+      }
+
+      if (_passwordRecoveryAttempt >= _maxPasswordRecoveryAttempts) {
+        debugPrint(
+          '[RESET PASSWORD] '
+          'Recovery readiness check timed out.',
+        );
+
+        timer.cancel();
+      }
+    });
+  }
+
+  // =============================================================
+  // TRY OPEN RESET PASSWORD SCREEN
+  // =============================================================
+
+  void _tryOpenResetPasswordScreen() {
+    if (!mounted) return;
+
+    debugPrint('[RESET PASSWORD] Checking recovery readiness.');
+
+    // -----------------------------------------------------------
+    // REQUIRE CORRECT DEEP LINK
+    // -----------------------------------------------------------
+
+    if (!_passwordRecoveryLinkReceived) {
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Waiting for recovery deep link.',
+      );
+
+      return;
+    }
+
+    // -----------------------------------------------------------
+    // REQUIRE AUTHORIZATION
+    // -----------------------------------------------------------
+
+    if (!_passwordRecoveryAuthorized) {
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Waiting for recovery authorization.',
+      );
+
+      return;
+    }
+
+    // -----------------------------------------------------------
+    // PROVIDER INVITATION MUST REMAIN INDEPENDENT
+    // -----------------------------------------------------------
+
+    if (_providerInvitationPending) {
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Provider Invitation is active.',
+      );
+
+      return;
+    }
+
+    // -----------------------------------------------------------
+    // REQUIRE VALID SESSION
+    // -----------------------------------------------------------
+
+    final Session? session = _supabase.auth.currentSession;
+
+    if (session == null || session.isExpired) {
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Valid recovery session unavailable.',
+      );
+
+      return;
+    }
+
+    _showResetPasswordScreen();
+  }
+
+  // =============================================================
   // SHOW RESET PASSWORD SCREEN
   // =============================================================
 
@@ -351,14 +581,20 @@ class _MomEaseAppState extends State<MomEaseApp> {
       return;
     }
 
-    if (!_passwordRecoveryAuthorized) {
-      debugPrint('[RESET PASSWORD] Recovery not authorized.');
+    if (!_passwordRecoveryLinkReceived || !_passwordRecoveryAuthorized) {
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Recovery requirements are not ready.',
+      );
 
       return;
     }
 
     if (_providerInvitationPending) {
-      debugPrint('[RESET PASSWORD] Provider Invitation is active.');
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Provider Invitation is active.',
+      );
 
       return;
     }
@@ -366,34 +602,72 @@ class _MomEaseAppState extends State<MomEaseApp> {
     final Session? session = _supabase.auth.currentSession;
 
     if (session == null || session.isExpired) {
-      debugPrint('[RESET PASSWORD] Valid session unavailable.');
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Valid recovery session unavailable.',
+      );
 
       return;
     }
 
     _resetPasswordScreenShown = true;
 
+    _passwordRecoveryTimer?.cancel();
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
 
-      // Authorization may have been cleared while waiting
-      // for the Navigator to become available.
-      if (!_passwordRecoveryAuthorized) {
+      // Re-check before navigation.
+      if (!_passwordRecoveryLinkReceived ||
+          !_passwordRecoveryAuthorized ||
+          _providerInvitationPending) {
+        debugPrint(
+          '[RESET PASSWORD] '
+          'Recovery state changed before navigation.',
+        );
+
         _resetPasswordScreenShown = false;
+
+        return;
+      }
+
+      final Session? currentSession = _supabase.auth.currentSession;
+
+      if (currentSession == null || currentSession.isExpired) {
+        debugPrint(
+          '[RESET PASSWORD] '
+          'Recovery session unavailable '
+          'before navigation.',
+        );
+
+        _resetPasswordScreenShown = false;
+
         return;
       }
 
       final NavigatorState? navigator = _navigatorKey.currentState;
 
       if (navigator == null) {
-        debugPrint('[RESET PASSWORD] Navigator not ready.');
+        debugPrint(
+          '[RESET PASSWORD] '
+          'Navigator not ready. Retrying.',
+        );
 
         _resetPasswordScreenShown = false;
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _tryOpenResetPasswordScreen();
+          }
+        });
 
         return;
       }
 
-      debugPrint('[RESET PASSWORD] Opening Reset Password screen.');
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Opening Reset Password screen.',
+      );
 
       navigator.pushAndRemoveUntil(
         MaterialPageRoute<void>(
@@ -405,20 +679,38 @@ class _MomEaseAppState extends State<MomEaseApp> {
   }
 
   // =============================================================
+  // CLEAR PASSWORD RECOVERY STATE
+  // =============================================================
+
+  void _clearPasswordRecoveryState() {
+    debugPrint('[RESET PASSWORD] Clearing recovery state.');
+
+    _passwordRecoveryTimer?.cancel();
+
+    _passwordRecoveryTimer = null;
+
+    _passwordRecoveryAttempt = 0;
+
+    _passwordRecoveryLinkReceived = false;
+
+    _passwordRecoveryAuthorized = false;
+
+    _resetPasswordScreenShown = false;
+  }
+
+  // =============================================================
   // HANDLE PROVIDER INVITATION
   // =============================================================
 
   void _handleProviderInvitation(Uri uri) {
     debugPrint(
-      '[PROVIDER INVITATION] Callback received '
-      '(no tokens logged).',
+      '[PROVIDER INVITATION] '
+      'Callback received (no tokens logged).',
     );
 
-    // Supabase Flutter handles the auth callback;
-    // AppLinks only handles routing.
-    //
-    // Never trust a previously logged-in user as proof
-    // of a new invitation.
+    // Provider Invitation and normal password recovery must remain
+    // independent.
+    _passwordRecoveryTimer?.cancel();
 
     _providerInvitationPending = true;
 
@@ -427,12 +719,6 @@ class _MomEaseAppState extends State<MomEaseApp> {
     _invitationSessionTimer?.cancel();
 
     final int attempt = ++_invitationAttempt;
-
-    // Auth may arrive shortly after the platform
-    // deep-link event.
-    //
-    // Allow time for Supabase to exchange the
-    // invitation credentials.
 
     _invitationSessionTimer = Timer(_invitationWait, () {
       if (!mounted ||
@@ -443,7 +729,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
       }
 
       if (_supabase.auth.currentSession == null) {
-        debugPrint('[PROVIDER INVITATION] No session after waiting.');
+        debugPrint(
+          '[PROVIDER INVITATION] '
+          'No session after waiting.',
+        );
 
         _providerInvitationPending = false;
 
@@ -454,8 +743,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
         );
       } else {
         debugPrint(
-          '[PROVIDER INVITATION] Checking session '
-          'after wait.',
+          '[PROVIDER INVITATION] '
+          'Checking session after wait.',
         );
 
         unawaited(_checkProviderInvitationAccount());
@@ -464,15 +753,15 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
     if (_supabase.auth.currentSession != null) {
       debugPrint(
-        '[PROVIDER INVITATION] Session present; '
-        'verifying role.',
+        '[PROVIDER INVITATION] '
+        'Session present; verifying role.',
       );
 
       unawaited(_checkProviderInvitationAccount());
     } else {
       debugPrint(
-        '[PROVIDER INVITATION] Waiting for Supabase '
-        'auth session.',
+        '[PROVIDER INVITATION] '
+        'Waiting for Supabase auth session.',
       );
     }
   }
@@ -487,12 +776,12 @@ class _MomEaseAppState extends State<MomEaseApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
 
-      final context = _navigatorKey.currentContext;
+      final BuildContext? context = _navigatorKey.currentContext;
 
       if (context == null) {
         debugPrint(
-          '[PROVIDER INVITATION] Message could not '
-          'be displayed.',
+          '[PROVIDER INVITATION] '
+          'Message could not be displayed.',
         );
 
         return;
@@ -531,7 +820,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
       final Session? session = _supabase.auth.currentSession;
 
       if (user == null || session == null) {
-        debugPrint('[PROVIDER INVITATION] No authenticated user.');
+        debugPrint(
+          '[PROVIDER INVITATION] '
+          'No authenticated user.',
+        );
 
         return;
       }
@@ -548,21 +840,23 @@ class _MomEaseAppState extends State<MomEaseApp> {
         return;
       }
 
-      // Prevent a stale asynchronous lookup from
-      // routing a different authenticated user.
-
+      // Prevent stale asynchronous checks from routing another
+      // authenticated user.
       if (_supabase.auth.currentUser?.id != userId ||
           _supabase.auth.currentSession == null) {
         debugPrint(
-          '[PROVIDER INVITATION] Session changed '
-          'during check.',
+          '[PROVIDER INVITATION] '
+          'Session changed during check.',
         );
 
         return;
       }
 
       if (account == null) {
-        debugPrint('[PROVIDER INVITATION] Account not found.');
+        debugPrint(
+          '[PROVIDER INVITATION] '
+          'Account not found.',
+        );
 
         return;
       }
@@ -573,9 +867,15 @@ class _MomEaseAppState extends State<MomEaseApp> {
       final String status =
           account['status']?.toString().trim().toLowerCase() ?? '';
 
-      debugPrint('[PROVIDER INVITATION] Account role: $role');
+      debugPrint(
+        '[PROVIDER INVITATION] '
+        'Account role: $role',
+      );
 
-      debugPrint('[PROVIDER INVITATION] Account status: $status');
+      debugPrint(
+        '[PROVIDER INVITATION] '
+        'Account status: $status',
+      );
 
       // ---------------------------------------------------------
       // VALIDATE PROVIDER ROLE
@@ -583,8 +883,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
       if (role != 'confinement_provider') {
         debugPrint(
-          '[PROVIDER INVITATION] Rejected: '
-          'not a Provider.',
+          '[PROVIDER INVITATION] '
+          'Rejected: not a Provider.',
         );
 
         _providerInvitationPending = false;
@@ -598,8 +898,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
       if (status != 'pending') {
         debugPrint(
-          '[PROVIDER INVITATION] Rejected: '
-          'account not pending.',
+          '[PROVIDER INVITATION] '
+          'Rejected: account not pending.',
         );
 
         _providerInvitationPending = false;
@@ -611,15 +911,18 @@ class _MomEaseAppState extends State<MomEaseApp> {
       // OPEN SET PASSWORD SCREEN
       // ---------------------------------------------------------
 
-      debugPrint('[PROVIDER INVITATION] Provider account validated.');
+      debugPrint(
+        '[PROVIDER INVITATION] '
+        'Provider account validated.',
+      );
 
       _invitationSessionTimer?.cancel();
 
       _showProviderSetPasswordScreen();
     } on PostgrestException catch (error) {
       debugPrint(
-        '[PROVIDER INVITATION] Database error: '
-        '${error.message}',
+        '[PROVIDER INVITATION] '
+        'Database error: ${error.message}',
       );
 
       _showInvitationMessage(
@@ -628,8 +931,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
       );
     } catch (error, stackTrace) {
       debugPrint(
-        '[PROVIDER INVITATION] Unexpected error: '
-        '${error.runtimeType}',
+        '[PROVIDER INVITATION] '
+        'Unexpected error: ${error.runtimeType}',
       );
 
       _showInvitationMessage(
@@ -659,8 +962,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
     if (_supabase.auth.currentSession == null) {
       debugPrint(
-        '[PROVIDER] Cannot open Set Password '
-        'without session.',
+        '[PROVIDER] '
+        'Cannot open Set Password without session.',
       );
 
       return;
@@ -700,12 +1003,6 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
   Future<void> _completeProviderPasswordSetup() async {
     debugPrint('[PROVIDER] Password setup callback received.');
-
-    // This callback is invoked after the Set Password
-    // screen successfully updates the password.
-    //
-    // Account activation must be completed securely
-    // by the backend before Provider login is allowed.
 
     try {
       _providerPasswordSetupCompleted = true;
@@ -786,6 +1083,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
     _invitationSessionTimer?.cancel();
 
+    _passwordRecoveryTimer?.cancel();
+
     super.dispose();
   }
 
@@ -807,8 +1106,6 @@ class _MomEaseAppState extends State<MomEaseApp> {
         scaffoldBackgroundColor: Colors.white,
       ),
 
-      // Allows reset_password_screen.dart to return
-      // to Login using Navigator.pushNamed('/login').
       routes: {'/login': (context) => const LoginScreen()},
 
       home: const LoginScreen(),

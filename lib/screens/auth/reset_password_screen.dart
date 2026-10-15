@@ -1,6 +1,9 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../utils/app_styles.dart';
+import '../../widgets/error_dialog.dart';
+import '../../widgets/success_dialog.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   const ResetPasswordScreen({super.key});
@@ -11,35 +14,44 @@ class ResetPasswordScreen extends StatefulWidget {
 }
 
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
-  // ============================================================
-  // MOM EASE COLORS
-  // ============================================================
+  // ==========================================================================
+  // ASSETS
+  // ==========================================================================
 
-  static const Color _navy = Color(0xFF172052);
-  static const Color _pink = Color(0xFFD91C78);
-  static const Color _lightPink = Color(0xFFFFF1F7);
-  static const Color _purple = Color(0xFF9D63D8);
-  static const Color _grey = Color(0xFF85829B);
-  static const Color _border = Color(0xFFF2DCE9);
+  static const String _logoAsset =
+      'assets/images/branding/momease_logo.png';
 
-  // ============================================================
+  static const String _bunnyAsset =
+      'assets/images/bunny/bunny_reset_password.png';
+
+  static const String _backgroundAsset =
+      'assets/images/auth/auth_background.png';
+
+  // ==========================================================================
   // CONTROLLERS
-  // ============================================================
+  // ==========================================================================
 
-  final _formKey = GlobalKey<FormState>();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
+  final TextEditingController _passwordController =
+      TextEditingController();
+
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
 
   final SupabaseClient _supabase = Supabase.instance.client;
+
+  // ==========================================================================
+  // STATE
+  // ==========================================================================
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
 
-  // ============================================================
+  // ==========================================================================
   // PASSWORD VALIDATION
-  // ============================================================
+  // ==========================================================================
 
   bool get _hasMinimumLength =>
       _passwordController.text.length >= 8;
@@ -47,8 +59,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   bool get _hasLetter =>
       RegExp(r'[A-Za-z]').hasMatch(_passwordController.text);
 
+  bool get _hasUppercase =>
+      RegExp(r'[A-Z]').hasMatch(_passwordController.text);
+
+  bool get _hasLowercase =>
+      RegExp(r'[a-z]').hasMatch(_passwordController.text);
+
   bool get _hasNumber =>
       RegExp(r'[0-9]').hasMatch(_passwordController.text);
+
+  bool get _hasSpecialCharacter =>
+      RegExp(r'[^A-Za-z0-9]').hasMatch(_passwordController.text);
 
   bool get _passwordsMatch =>
       _passwordController.text.isNotEmpty &&
@@ -57,6 +78,83 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
   bool get _isPasswordValid =>
       _hasMinimumLength && _hasLetter && _hasNumber;
+
+  // ==========================================================================
+  // PASSWORD STRENGTH
+  // ==========================================================================
+
+  int get _passwordStrengthScore {
+    final String password = _passwordController.text;
+
+    if (password.isEmpty) {
+      return 0;
+    }
+
+    int score = 0;
+
+    if (password.length >= 8) score++;
+    if (password.length >= 12) score++;
+    if (_hasLowercase) score++;
+    if (_hasUppercase) score++;
+    if (_hasNumber) score++;
+    if (_hasSpecialCharacter) score++;
+
+    return score;
+  }
+
+  String get _passwordStrengthLabel {
+    if (_passwordController.text.isEmpty) {
+      return '';
+    }
+
+    final int score = _passwordStrengthScore;
+
+    if (score <= 2) {
+      return 'Weak';
+    }
+
+    if (score <= 4) {
+      return 'Medium';
+    }
+
+    return 'Strong';
+  }
+
+  Color get _passwordStrengthColor {
+    switch (_passwordStrengthLabel) {
+      case 'Strong':
+        return AppStyles.passwordStrong;
+
+      case 'Medium':
+        return AppStyles.passwordMedium;
+
+      case 'Weak':
+        return AppStyles.passwordWeak;
+
+      default:
+        return AppStyles.grey;
+    }
+  }
+
+  double get _passwordStrengthProgress {
+    switch (_passwordStrengthLabel) {
+      case 'Strong':
+        return 1.0;
+
+      case 'Medium':
+        return 0.66;
+
+      case 'Weak':
+        return 0.33;
+
+      default:
+        return 0.0;
+    }
+  }
+
+  // ==========================================================================
+  // LIFECYCLE
+  // ==========================================================================
 
   @override
   void initState() {
@@ -69,47 +167,63 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 
   void _refreshValidation() {
-    if (mounted) {
-      setState(() {});
+    if (!mounted) {
+      return;
     }
+
+    setState(() {});
   }
 
-  // ============================================================
-  // CHECK SESSION
-  // ============================================================
+  // ==========================================================================
+  // SESSION
+  // ==========================================================================
 
   bool get _hasValidSession {
-    final session = _supabase.auth.currentSession;
+    final Session? session = _supabase.auth.currentSession;
 
     return session != null && !session.isExpired;
   }
 
-  // ============================================================
-  // RESET PASSWORD
-  // ============================================================
+  // ==========================================================================
+  // UPDATE PASSWORD
+  // ==========================================================================
 
   Future<void> _updatePassword() async {
-    if (_isLoading) return;
+    if (_isLoading) {
+      return;
+    }
 
     FocusScope.of(context).unfocus();
 
-    if (!_formKey.currentState!.validate()) {
+    final bool valid =
+        _formKey.currentState?.validate() ?? false;
+
+    if (!valid) {
       debugPrint(
         '[RESET PASSWORD] Password validation failed.',
       );
+
       return;
     }
+
+    // ------------------------------------------------------------------------
+    // CHECK RECOVERY SESSION
+    // ------------------------------------------------------------------------
 
     if (!_hasValidSession) {
       debugPrint(
         '[RESET PASSWORD] No valid authentication session.',
       );
 
-      _showMessage(
-        'Your password reset link is invalid or expired. '
-        'Please request a new reset email.',
-        isError: true,
+      await MomEaseErrorDialog.show(
+        context,
+        title: 'Reset Link Expired',
+        message:
+            'Your password reset link is invalid or expired. '
+            'Please request a new reset email.',
+        buttonText: 'OK',
       );
+
       return;
     }
 
@@ -122,6 +236,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     );
 
     try {
+      // ----------------------------------------------------------------------
+      // UPDATE PASSWORD IN SUPABASE
+      // ----------------------------------------------------------------------
+
       await _supabase.auth.updateUser(
         UserAttributes(
           password: _passwordController.text,
@@ -132,23 +250,34 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         '[RESET PASSWORD] Password updated successfully.',
       );
 
-      // Clear sensitive text after successful update.
+      // ----------------------------------------------------------------------
+      // CLEAR PASSWORD FIELDS
+      // ----------------------------------------------------------------------
+
       _passwordController.clear();
       _confirmPasswordController.clear();
 
-      // Sign out the recovery session so the user can
-      // log in again with the newly created password.
+      // ----------------------------------------------------------------------
+      // SIGN OUT RECOVERY SESSION
+      // ----------------------------------------------------------------------
+
       await _supabase.auth.signOut();
 
       debugPrint(
         '[RESET PASSWORD] Recovery session signed out.',
       );
 
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
 
       setState(() {
         _isLoading = false;
       });
+
+      // ----------------------------------------------------------------------
+      // SUCCESS DIALOG
+      // ----------------------------------------------------------------------
 
       await _showSuccessDialog();
     } on AuthException catch (error) {
@@ -156,24 +285,46 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         '[RESET PASSWORD] Supabase error: ${error.message}',
       );
 
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
 
-      _showMessage(
-        error.message,
-        isError: true,
+      setState(() {
+        _isLoading = false;
+      });
+
+      await MomEaseErrorDialog.show(
+        context,
+        title: 'Unable to Update',
+        message: error.message,
+        buttonText: 'OK',
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
       debugPrint(
         '[RESET PASSWORD] Unexpected update error: '
         '${error.runtimeType}',
       );
 
-      if (!mounted) return;
+      debugPrintStack(
+        label: '[RESET PASSWORD] Update stack trace',
+        stackTrace: stackTrace,
+      );
 
-      _showMessage(
-        'Unable to update your password. '
-        'Please try again.',
-        isError: true,
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      await MomEaseErrorDialog.show(
+        context,
+        title: 'Unable to Update',
+        message:
+            'We could not update your password. '
+            'Please try again.',
+        buttonText: 'OK',
       );
     } finally {
       if (mounted && _isLoading) {
@@ -184,127 +335,46 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     }
   }
 
-  // ============================================================
-  // MESSAGES
-  // ============================================================
-
-  void _showMessage(
-    String message, {
-    bool isError = false,
-  }) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: isError ? _navy : _pink,
-          duration: const Duration(seconds: 4),
-        ),
-      );
-  }
+  // ==========================================================================
+  // SUCCESS DIALOG
+  // ==========================================================================
 
   Future<void> _showSuccessDialog() async {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          contentPadding: const EdgeInsets.fromLTRB(
-            24,
-            28,
-            24,
-            12,
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 70,
-                height: 70,
-                decoration: const BoxDecoration(
-                  color: _lightPink,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.check_circle_rounded,
-                  color: _pink,
-                  size: 46,
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Password Updated!',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _navy,
-                  fontSize: 23,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Your password has been changed successfully. '
-                'Please log in using your new password.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _grey,
-                  fontSize: 14,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(dialogContext).pop();
+    if (!mounted) {
+      return;
+    }
 
-                    // This screen is expected to be opened
-                    // above the existing authentication flow.
-                    if (Navigator.of(context).canPop()) {
-                      Navigator.of(context).pop();
-                    } else {
-                      Navigator.of(context).pushNamedAndRemoveUntil(
-                        '/login',
-                        (route) => false,
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _pink,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: const Text(
-                    'Back to Login',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+    debugPrint(
+      '[RESET PASSWORD] Showing password updated success dialog.',
+    );
+
+    await MomEaseSuccessDialog.show(
+      context,
+      title: 'Password Updated!',
+      message:
+          'Your password has been changed successfully. '
+          'Please log in using your new password.',
+      buttonText: 'Back to Login',
+      onPressed: () {
+        if (!mounted) {
+          return;
+        }
+
+        debugPrint(
+          '[RESET PASSWORD] Returning to Login after successful reset.',
+        );
+
+        Navigator.of(context).pushNamedAndRemoveUntil(
+          '/login',
+          (route) => false,
         );
       },
     );
   }
 
-  // ============================================================
-  // PASSWORD INPUT
-  // ============================================================
+  // ==========================================================================
+  // PASSWORD FIELD
+  // ==========================================================================
 
   Widget _buildPasswordField({
     required String label,
@@ -313,19 +383,19 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     required bool obscureText,
     required VoidCallback onToggle,
     required String? Function(String?) validator,
+    required TextInputAction textInputAction,
+    VoidCallback? onSubmitted,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: _navy,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-          ),
+          style: AppStyles.inputLabel,
         ),
-        const SizedBox(height: 9),
+
+        const SizedBox(height: 6),
+
         TextFormField(
           controller: controller,
           obscureText: obscureText,
@@ -334,68 +404,25 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           enableSuggestions: false,
           textCapitalization: TextCapitalization.none,
           keyboardType: TextInputType.visiblePassword,
-          textInputAction: TextInputAction.next,
+          textInputAction: textInputAction,
           validator: validator,
-          decoration: InputDecoration(
+          onFieldSubmitted: (_) {
+            onSubmitted?.call();
+          },
+          style: AppStyles.inputText,
+          decoration: AppStyles.inputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(
-              color: _grey,
-              fontSize: 13,
-            ),
-            prefixIcon: const Icon(
-              Icons.lock_outline_rounded,
-              color: _grey,
-              size: 21,
-            ),
+            prefixIcon: Icons.lock_outline_rounded,
             suffixIcon: IconButton(
-              tooltip: obscureText
-                  ? 'Show password'
-                  : 'Hide password',
-              onPressed: onToggle,
+              tooltip:
+                  obscureText ? 'Show password' : 'Hide password',
+              onPressed: _isLoading ? null : onToggle,
               icon: Icon(
                 obscureText
                     ? Icons.visibility_off_outlined
                     : Icons.visibility_outlined,
-                color: _grey,
-                size: 21,
-              ),
-            ),
-            filled: true,
-            fillColor: Colors.white,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 17,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: _border,
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: _border,
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: _pink,
-                width: 1.6,
-              ),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: Colors.redAccent,
-              ),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: Colors.redAccent,
-                width: 1.6,
+                color: AppStyles.purple,
+                size: AppStyles.inputIconSize,
               ),
             ),
           ),
@@ -404,32 +431,89 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     );
   }
 
-  // ============================================================
-  // REQUIREMENT ROW
-  // ============================================================
+  // ==========================================================================
+  // PASSWORD STRENGTH
+  // ==========================================================================
+
+  Widget _buildPasswordStrength() {
+    if (_passwordController.text.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text(
+                'Password Strength:',
+                style: AppStyles.sectionSubtitle,
+              ),
+
+              const SizedBox(width: 6),
+
+              Text(
+                _passwordStrengthLabel,
+                style: AppStyles.sectionSubtitle.copyWith(
+                  color: _passwordStrengthColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 7),
+
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: _passwordStrengthProgress,
+              minHeight: 5,
+              backgroundColor:
+                  AppStyles.softPurpleBackground,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                _passwordStrengthColor,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ==========================================================================
+  // PASSWORD REQUIREMENT
+  // ==========================================================================
 
   Widget _buildRequirement(
     String label,
     bool passed,
   ) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Icon(
             passed
                 ? Icons.check_circle_rounded
-                : Icons.radio_button_unchecked_rounded,
-            size: 17,
-            color: passed ? Colors.green : _grey,
+                : Icons.circle_outlined,
+            size: 15,
+            color: passed
+                ? AppStyles.passwordStrong
+                : AppStyles.grey,
           ),
-          const SizedBox(width: 9),
+
+          const SizedBox(width: 7),
+
           Expanded(
             child: Text(
               label,
-              style: TextStyle(
-                color: passed ? _navy : _grey,
-                fontSize: 12.5,
+              style: AppStyles.sectionSubtitle.copyWith(
+                color:
+                    passed ? AppStyles.navy : AppStyles.grey,
                 fontWeight: passed
                     ? FontWeight.w600
                     : FontWeight.w400,
@@ -441,132 +525,243 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     );
   }
 
-  // ============================================================
-  // MAIN UI
-  // ============================================================
+  // ==========================================================================
+  // BUILD
+  // ==========================================================================
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF8FB),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: _navy,
-            size: 20,
-          ),
-          onPressed: _isLoading
-              ? null
-              : () => Navigator.of(context).maybePop(),
-        ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            24,
-            12,
-            24,
-            32,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 440,
+      backgroundColor: Colors.white,
+      resizeToAvoidBottomInset: true,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final double screenWidth = constraints.maxWidth;
+          final double screenHeight = constraints.maxHeight;
+
+          final double keyboardHeight =
+              MediaQuery.viewInsetsOf(context).bottom;
+
+          final bool keyboardOpen = keyboardHeight > 0;
+
+          // ==================================================================
+          // RESPONSIVE LEVELS
+          // ==================================================================
+
+          final bool compactHeight = screenHeight < 850;
+          final bool veryCompactHeight = screenHeight < 700;
+          final bool narrowScreen = screenWidth < 360;
+
+          final bool allowScrolling =
+              keyboardOpen || screenHeight < 900;
+
+          // ==================================================================
+          // WIDTH
+          // ==================================================================
+
+          final double horizontalPadding =
+              (screenWidth * 0.065).clamp(
+            20.0,
+            30.0,
+          );
+
+          final double contentMaxWidth = screenWidth >= 600
+              ? AppStyles.authMaxWidth
+              : screenWidth;
+
+          // ==================================================================
+          // SIZES
+          // ==================================================================
+
+          final double logoWidth =
+              (screenWidth * 0.50).clamp(
+            175.0,
+            225.0,
+          );
+
+          final double bunnyWidth =
+              (screenWidth * 0.34).clamp(
+            112.0,
+            145.0,
+          );
+
+          final double actualBunnyWidth =
+              narrowScreen ? bunnyWidth * 0.90 : bunnyWidth;
+
+          // ==================================================================
+          // SPACING
+          // ==================================================================
+
+          final double topSpacing = veryCompactHeight
+              ? 18
+              : compactHeight
+                  ? 24
+                  : 30;
+
+          final double logoBottomSpacing = veryCompactHeight
+              ? 14
+              : compactHeight
+                  ? 18
+                  : 24;
+
+          final double heroHeight = veryCompactHeight
+              ? 120
+              : compactHeight
+                  ? 132
+                  : 145;
+
+          final double formTopSpacing = veryCompactHeight
+              ? 13
+              : compactHeight
+                  ? 17
+                  : 22;
+
+          final double fieldGap = veryCompactHeight
+              ? 12
+              : compactHeight
+                  ? 15
+                  : 18;
+
+          final double requirementsTopSpacing =
+              compactHeight ? 16 : 20;
+
+          final double buttonTopSpacing =
+              compactHeight ? 17 : 22;
+
+          // ==================================================================
+          // CONTENT
+          // ==================================================================
+
+          Widget content = ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight,
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: horizontalPadding,
               ),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 12),
-
-                    // MOM EASE HEADER
-                    Center(
-                      child: Container(
-                        width: 88,
-                        height: 88,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [
-                              Color(0xFFFFD7EA),
-                              Color(0xFFEFE1FF),
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius:
-                              BorderRadius.circular(28),
-                        ),
-                        child: const Icon(
-                          Icons.lock_reset_rounded,
-                          size: 46,
-                          color: _pink,
-                        ),
-                      ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: contentMaxWidth,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: topSpacing,
+                      bottom: 30,
                     ),
-
-                    const SizedBox(height: 25),
-
-                    const Text(
-                      'Create New Password',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: _navy,
-                        fontSize: 27,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    const Text(
-                      'Create a strong password to keep '
-                      'your MomEase account secure.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: _grey,
-                        fontSize: 14,
-                        height: 1.55,
-                      ),
-                    ),
-
-                    const SizedBox(height: 32),
-
-                    // PASSWORD CARD
-                    Container(
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius:
-                            BorderRadius.circular(25),
-                        border: Border.all(
-                          color: _border,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _purple.withValues(
-                              alpha: 0.07,
-                            ),
-                            blurRadius: 25,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
+                    child: Form(
+                      key: _formKey,
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment:
-                            CrossAxisAlignment.stretch,
+                            CrossAxisAlignment.start,
                         children: [
+                          // ================================================
+                          // LOGO
+                          // ================================================
+
+                          Center(
+                            child: Image.asset(
+                              _logoAsset,
+                              width: logoWidth,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+
+                          SizedBox(
+                            height: logoBottomSpacing,
+                          ),
+
+                          // ================================================
+                          // HERO
+                          // ================================================
+
+                          SizedBox(
+                            width: double.infinity,
+                            height: heroHeight,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Align(
+                                  alignment:
+                                      Alignment.centerLeft,
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                      right:
+                                          actualBunnyWidth * 0.70,
+                                    ),
+                                    child: const Column(
+                                      mainAxisSize:
+                                          MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Create New',
+                                          style: AppStyles
+                                              .pageTitleNavy,
+                                        ),
+
+                                        Text(
+                                          'Password',
+                                          style: AppStyles
+                                              .pageTitlePink,
+                                        ),
+
+                                        SizedBox(height: 8),
+
+                                        Text(
+                                          'Create a strong password '
+                                          'to keep your MomEase '
+                                          'account secure.',
+                                          style: AppStyles
+                                              .pageSubtitle,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+
+                                Positioned(
+                                  right: 0,
+                                  bottom: 0,
+                                  child: Image.asset(
+                                    _bunnyAsset,
+                                    width:
+                                        actualBunnyWidth,
+                                    fit: BoxFit.contain,
+                                    errorBuilder:
+                                        (_, __, ___) {
+                                      return SizedBox(
+                                        width:
+                                            actualBunnyWidth,
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          SizedBox(
+                            height: formTopSpacing,
+                          ),
+
+                          // ================================================
+                          // NEW PASSWORD
+                          // ================================================
+
                           _buildPasswordField(
                             label: 'New Password',
-                            hint: 'Enter your new password',
-                            controller: _passwordController,
-                            obscureText: _obscurePassword,
+                            hint:
+                                'Enter your new password',
+                            controller:
+                                _passwordController,
+                            obscureText:
+                                _obscurePassword,
+                            textInputAction:
+                                TextInputAction.next,
                             onToggle: () {
                               setState(() {
                                 _obscurePassword =
@@ -580,22 +775,34 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                               }
 
                               if (!_isPasswordValid) {
-                                return 'Please meet all password requirements.';
+                                return 'Password must be at least 8 characters '
+                                    'and contain a letter and number.';
                               }
 
                               return null;
                             },
                           ),
 
-                          const SizedBox(height: 22),
+                          _buildPasswordStrength(),
+
+                          SizedBox(height: fieldGap),
+
+                          // ================================================
+                          // CONFIRM PASSWORD
+                          // ================================================
 
                           _buildPasswordField(
-                            label: 'Confirm New Password',
-                            hint: 'Re-enter your new password',
+                            label:
+                                'Confirm New Password',
+                            hint:
+                                'Confirm your new password',
                             controller:
                                 _confirmPasswordController,
                             obscureText:
                                 _obscureConfirmPassword,
+                            textInputAction:
+                                TextInputAction.done,
+                            onSubmitted: _updatePassword,
                             onToggle: () {
                               setState(() {
                                 _obscureConfirmPassword =
@@ -616,145 +823,172 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                             },
                           ),
 
-                          const SizedBox(height: 24),
+                          SizedBox(
+                            height:
+                                requirementsTopSpacing,
+                          ),
 
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: _lightPink,
-                              borderRadius:
-                                  BorderRadius.circular(16),
+                          // ================================================
+                          // REQUIREMENTS
+                          // ================================================
+
+                          const Text(
+                            'Password must contain:',
+                            style: AppStyles.inputLabel,
+                          ),
+
+                          const SizedBox(height: 9),
+
+                          _buildRequirement(
+                            'At least 8 characters',
+                            _hasMinimumLength,
+                          ),
+
+                          _buildRequirement(
+                            'At least one letter (A-Z or a-z)',
+                            _hasLetter,
+                          ),
+
+                          _buildRequirement(
+                            'At least one number (0-9)',
+                            _hasNumber,
+                          ),
+
+                          SizedBox(
+                            height: buttonTopSpacing,
+                          ),
+
+                          // ================================================
+                          // UPDATE PASSWORD BUTTON
+                          // ================================================
+
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal:
+                                  (screenWidth * 0.02)
+                                      .clamp(
+                                0.0,
+                                8.0,
+                              ),
                             ),
-                            child: Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
-                              children: [
-                                const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.shield_outlined,
-                                      color: _pink,
-                                      size: 19,
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text(
-                                      'Password Requirements',
-                                      style: TextStyle(
-                                        color: _navy,
-                                        fontSize: 13,
-                                        fontWeight:
-                                            FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
+                            child: SizedBox(
+                              width: double.infinity,
+                              height: AppStyles
+                                  .primaryButtonHeight,
+                              child: DecoratedBox(
+                                decoration: AppStyles
+                                    .primaryButtonDecoration(),
+                                child: ElevatedButton(
+                                  onPressed: _isLoading
+                                      ? null
+                                      : _updatePassword,
+                                  style: AppStyles
+                                      .primaryButtonStyle(),
+                                  child: _isLoading
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child:
+                                              CircularProgressIndicator(
+                                            strokeWidth:
+                                                2.2,
+                                            color:
+                                                Colors.white,
+                                          ),
+                                        )
+                                      : const Text(
+                                          'Update Password',
+                                          style: AppStyles
+                                              .primaryButtonText,
+                                        ),
                                 ),
-
-                                const SizedBox(height: 14),
-
-                                _buildRequirement(
-                                  'At least 8 characters',
-                                  _hasMinimumLength,
-                                ),
-
-                                _buildRequirement(
-                                  'Contains a letter',
-                                  _hasLetter,
-                                ),
-
-                                _buildRequirement(
-                                  'Contains a number',
-                                  _hasNumber,
-                                ),
-                              ],
+                              ),
                             ),
                           ),
+
+                          const SizedBox(height: 14),
+
+                          // ================================================
+                          // FOOTNOTE
+                          // ================================================
+
+                          Center(
+                            child: Text(
+                              'Your new password will be used the next time '
+                              'you log in.',
+                              textAlign:
+                                  TextAlign.center,
+                              style: AppStyles
+                                  .sectionSubtitle,
+                            ),
+                          ),
+
+                          const SizedBox(height: 10),
                         ],
                       ),
                     ),
-
-                    const SizedBox(height: 26),
-
-                    // UPDATE BUTTON
-                    SizedBox(
-                      height: 54,
-                      child: ElevatedButton(
-                        onPressed:
-                            _isLoading ? null : _updatePassword,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _pink,
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor:
-                              _pink.withValues(alpha: 0.5),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(17),
-                          ),
-                        ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 23,
-                                height: 23,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text(
-                                'Update Password',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    const Text(
-                      'Your new password will be used '
-                      'the next time you log in.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: _grey,
-                        fontSize: 12,
-                        height: 1.5,
-                      ),
-                    ),
-
-                    const SizedBox(height: 25),
-
-                    Center(
-                      child: Text(
-                        'Made with care by MomEase',
-                        style: TextStyle(
-                          color: _pink.withValues(alpha: 0.8),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+
+          // ==================================================================
+          // BACKGROUND
+          // ==================================================================
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  _backgroundAsset,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.center,
+                  errorBuilder: (_, __, ___) {
+                    return const ColoredBox(
+                      color: Colors.white,
+                    );
+                  },
+                ),
+              ),
+
+              SafeArea(
+                child: allowScrolling
+                    ? SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior
+                                .onDrag,
+                        physics:
+                            const ClampingScrollPhysics(),
+                        child: content,
+                      )
+                    : content,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  // ============================================================
+  // ==========================================================================
   // DISPOSE
-  // ============================================================
+  // ==========================================================================
 
   @override
   void dispose() {
-    debugPrint('[RESET PASSWORD] Disposing controllers.');
+    debugPrint(
+      '[RESET PASSWORD] Disposing controllers.',
+    );
 
-    _passwordController.removeListener(_refreshValidation);
-    _confirmPasswordController.removeListener(_refreshValidation);
+    _passwordController.removeListener(
+      _refreshValidation,
+    );
+
+    _confirmPasswordController.removeListener(
+      _refreshValidation,
+    );
 
     _passwordController.dispose();
     _confirmPasswordController.dispose();
