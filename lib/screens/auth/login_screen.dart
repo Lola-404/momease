@@ -9,6 +9,7 @@ import '../../utils/app_styles.dart';
 import '../home/pregnant_home_screen.dart';
 
 import '../home/clinic_admin_home_screen.dart';
+
 import '../home/provider_home_screen.dart';
 
 import 'forgot_password_screen.dart';
@@ -159,8 +160,10 @@ class _LoginScreenState extends State<LoginScreen> {
       await _navigateAfterLogin();
     } catch (error, stackTrace) {
       debugPrint('[LoginScreen] Login error: $error');
+
       debugPrintStack(
         label: '[LoginScreen] Login stack trace',
+
         stackTrace: stackTrace,
       );
 
@@ -186,8 +189,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _navigateAfterLogin() async {
     debugPrint('[LoginScreen] Checking account role after authentication.');
+
     final client = Supabase.instance.client;
+
     final user = client.auth.currentUser;
+
     if (user == null) {
       throw StateError('Unable to identify the logged-in user.');
     }
@@ -197,38 +203,56 @@ class _LoginScreenState extends State<LoginScreen> {
         .select('role, status')
         .eq('user_id', user.id)
         .single();
+
     final role = account['role']?.toString().trim().toLowerCase() ?? '';
+
     final status = account['status']?.toString().trim().toLowerCase() ?? '';
+
     debugPrint('[LoginScreen] Account role: $role | status: $status');
 
     if (status != 'active') {
       await client.auth.signOut();
+
       throw StateError(
         'Your account is not active. Please contact MomEase support.',
       );
     }
+
     if (!mounted) return;
 
     Widget destination;
+
     switch (role) {
       case 'clinic_admin':
         destination = const ClinicAdminHomeScreen();
+
         break;
+
       case 'pregnant_woman':
         destination = const PregnantHomeScreen();
+
         break;
+
       case 'confinement_provider':
         destination = const ProviderHomeScreen();
+
         break;
+
       default:
         debugPrint('[LoginScreen] Unsupported role: $role');
+
         await client.auth.signOut();
+
         throw StateError('This account role is not available yet.');
     }
+
     if (!mounted) return;
+
     debugPrint('[LoginScreen] Navigating to ${destination.runtimeType}.');
+
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (context) => destination),
+
       (route) => false,
     );
   }
@@ -261,10 +285,13 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     if (error is StateError) return error.message;
+
     if (error is PostgrestException) {
       debugPrint('[LoginScreen] Account lookup error: ${error.code}');
+
       return 'Unable to load account details. Please try again.';
     }
+
     return 'Unable to log in. Please try again.';
   }
 
@@ -359,31 +386,17 @@ class _LoginScreenState extends State<LoginScreen> {
 
           /*
 
-
-
            * Login should normally stay visually fixed.
-
-
 
            *
 
-
-
            * Scrolling is only needed when:
-
-
 
            * - keyboard is open
 
-
-
            * - phone is genuinely short
 
-
-
            * - landscape / unusual viewport
-
-
 
            */
 

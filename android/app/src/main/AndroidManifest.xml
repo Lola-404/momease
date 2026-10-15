@@ -27,10 +27,10 @@
         Allows approximate location access when precise
         location is unavailable or not granted.
 
-        Runtime permission will be handled by Geolocator.
+        Runtime permission is handled by Geolocator.
 
         Background location permission is not required
-        because the SOS screen uses foreground location.
+        because SOS uses foreground location.
     -->
 
     <uses-permission
@@ -72,11 +72,11 @@
             <!--
                 Disable Flutter's default deep-link routing.
 
-                Supabase Flutter will handle authentication links
-                through its own deep-link authentication mechanism.
+                Supabase Flutter handles authentication
+                callbacks, while AppLinks is used for
+                application-level navigation.
 
-                This helps prevent conflicts between Flutter routing
-                and Supabase authentication callbacks.
+                This helps prevent routing conflicts.
             -->
 
             <meta-data
@@ -99,20 +99,30 @@
             <!-- MOMEASE AUTH DEEP LINK -->
             <!-- ========================================================= -->
             <!--
-                Handles:
-                io.momease.app://login-callback/
+                Supported callback URLs:
 
-                Used for Supabase authentication callbacks,
-                including:
+                1. Normal authentication:
+                   io.momease.app://login-callback/
 
-                1. Email verification
-                2. Provider invitation
-                3. Password recovery (when configured)
+                2. Provider invitation:
+                   io.momease.app://login-callback/provider-invite
 
-                The Android intent filter opens MomEase.
+                3. Password recovery:
+                   io.momease.app://login-callback/reset-password
 
-                Supabase Flutter is responsible for processing
-                the authentication callback.
+                Existing email verification remains supported.
+
+                Android opens MomEase for matching links.
+
+                Supabase Flutter processes authentication
+                credentials and recovery sessions.
+
+                AppLinks and main.dart handle navigation
+                to the appropriate Flutter screen.
+
+                Do not restrict this intent filter to
+                a single path because multiple authentication
+                flows share the same scheme and host.
             -->
 
             <intent-filter>
@@ -164,8 +174,8 @@
         <!-- SOS EMERGENCY PHONE DIALER -->
         <!-- ========================================================= -->
         <!--
-            Allows url_launcher to check whether a phone
-            dialer is available for tel: links.
+            Allows url_launcher to check whether
+            a phone dialer is available for tel: links.
 
             Opening the dialer does not require
             CALL_PHONE permission.

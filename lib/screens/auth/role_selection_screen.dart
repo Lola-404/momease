@@ -35,7 +35,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       role: 'caregiver',
       title: 'Family / Husband',
       description: 'Stay connected and support\nher journey',
-      imagePath: 'assets/images/role_family.png',
+      imagePath: 'assets/images/auth/role_family.png',
       borderColor: Color(0xFFD9C9FF),
       imageBackground: AppStyles.softPurpleBackground,
     ),

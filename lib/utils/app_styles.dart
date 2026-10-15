@@ -44,16 +44,6 @@ class AppStyles {
   // ==========================================================================
   // PASSWORD STRENGTH COLOURS
   // ==========================================================================
-  //
-  // Shared by all MomEase registration pages:
-  //
-  // Pregnant Woman
-  // Caregiver
-  // Recovery Centre Provider
-  //
-  // Candy / pastel colours are used so that password security feedback
-  // remains visually clear while matching the MomEase design language.
-  // ==========================================================================
 
   /// Weak password - candy pastel red.
   static const Color passwordWeak = Color(0xFFFF8FA3);
@@ -71,7 +61,9 @@ class AppStyles {
   static const Color white = Colors.white;
 
   static const Color softPinkBackground = Color(0xFFFFF1F7);
+
   static const Color softPurpleBackground = Color(0xFFF6F1FF);
+
   static const Color softBlueBackground = Color(0xFFF0F8FF);
 
   // ==========================================================================
@@ -79,56 +71,35 @@ class AppStyles {
   // ==========================================================================
 
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [
-      Color(0xFFFF6CAF),
-      Color(0xFFFF5599),
-    ],
+    colors: [Color(0xFFFF6CAF), Color(0xFFFF5599)],
   );
 
   // ==========================================================================
   // PAGE TITLE
   // ==========================================================================
-  //
-  // Examples:
-  // Welcome Back
-  // Forgot Password?
-  // Choose Your Role
-  // Create New Account
-  // Create Caregiver Account
-  // Create Recovery Centre Account
-  //
-  // Use copyWith(color: ...) when part of the title is pink.
-  // ==========================================================================
 
   static const TextStyle pageTitle = TextStyle(
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: FontWeight.w800,
     height: 1.05,
   );
 
   static const TextStyle pageTitleNavy = TextStyle(
     color: navy,
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: FontWeight.w800,
     height: 1.05,
   );
 
   static const TextStyle pageTitlePink = TextStyle(
     color: pink,
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: FontWeight.w800,
     height: 1.05,
   );
 
   // ==========================================================================
   // PAGE SUBTITLE
-  // ==========================================================================
-  //
-  // Examples:
-  // Continue your journey with MomEase ♥
-  // Start your journey with MomEase ♥
-  // Join MomEase to support your loved one ♥
-  // Register your centre with MomEase ♥
   // ==========================================================================
 
   static const TextStyle pageSubtitle = TextStyle(
@@ -140,14 +111,6 @@ class AppStyles {
 
   // ==========================================================================
   // SECTION TITLE
-  // ==========================================================================
-  //
-  // Mainly for multi-step / content sections.
-  //
-  // Examples:
-  // Centre Information
-  // Contact & Account
-  // Review & Create
   // ==========================================================================
 
   static const TextStyle sectionTitle = TextStyle(
@@ -166,14 +129,6 @@ class AppStyles {
 
   // ==========================================================================
   // INPUT LABEL
-  // ==========================================================================
-  //
-  // Examples:
-  // Email Address
-  // Password
-  // Full Name
-  // Phone Number
-  // Centre Name
   // ==========================================================================
 
   static const TextStyle inputLabel = TextStyle(
@@ -219,16 +174,6 @@ class AppStyles {
   // ==========================================================================
   // PRIMARY BUTTON
   // ==========================================================================
-  //
-  // Examples:
-  // Log In
-  // Continue
-  // Create Account
-  // Send Reset Link
-  // Reset Password
-  // Next
-  // Review
-  // ==========================================================================
 
   static const TextStyle primaryButtonText = TextStyle(
     color: Colors.white,
@@ -239,10 +184,6 @@ class AppStyles {
 
   // ==========================================================================
   // SECONDARY BUTTON
-  // ==========================================================================
-  //
-  // Example:
-  // Continue with Google
   // ==========================================================================
 
   static const TextStyle secondaryButtonText = TextStyle(
@@ -255,13 +196,6 @@ class AppStyles {
   // ==========================================================================
   // TEXT BUTTON
   // ==========================================================================
-  //
-  // Examples:
-  // Back
-  // Previous
-  // Forgot Password?
-  // Edit
-  // ==========================================================================
 
   static const TextStyle textButton = TextStyle(
     color: purple,
@@ -272,14 +206,6 @@ class AppStyles {
 
   // ==========================================================================
   // BOTTOM QUESTION / ACTION
-  // ==========================================================================
-  //
-  // Examples:
-  // Don't have an account?
-  // Already have an account?
-  //
-  // Create Account
-  // Log In
   // ==========================================================================
 
   static const TextStyle bottomText = TextStyle(
@@ -298,10 +224,6 @@ class AppStyles {
 
   // ==========================================================================
   // HELPER TEXT
-  // ==========================================================================
-  //
-  // Example:
-  // Use the code provided by the pregnant woman
   // ==========================================================================
 
   static const TextStyle helperText = TextStyle(
@@ -342,10 +264,6 @@ class AppStyles {
 
   // ==========================================================================
   // STEP INDICATOR
-  // ==========================================================================
-  //
-  // Provider registration:
-  // Centre → Account → Review
   // ==========================================================================
 
   static const TextStyle stepLabel = TextStyle(
@@ -461,15 +379,6 @@ class AppStyles {
   // ==========================================================================
   // COMMON INPUT DECORATION
   // ==========================================================================
-  //
-  // Usage:
-  //
-  // decoration: AppStyles.inputDecoration(
-  //   hintText: 'Enter your email address',
-  //   prefixIcon: Icons.mail_outline_rounded,
-  // );
-  //
-  // ==========================================================================
 
   static InputDecoration inputDecoration({
     required String hintText,
@@ -479,44 +388,27 @@ class AppStyles {
     return InputDecoration(
       hintText: hintText,
       hintStyle: inputHint,
-      prefixIcon: Icon(
-        prefixIcon,
-        color: purple,
-        size: inputIconSize,
-      ),
+      prefixIcon: Icon(prefixIcon, color: purple, size: inputIconSize),
       suffixIcon: suffixIcon,
       filled: true,
-      fillColor: Colors.white.withValues(
-        alpha: 0.72,
-      ),
+      fillColor: Colors.white.withValues(alpha: 0.72),
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 16,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       errorStyle: errorText,
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(
-          inputRadius,
-        ),
+        borderRadius: BorderRadius.circular(inputRadius),
         borderSide: normalFieldBorder,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(
-          inputRadius,
-        ),
+        borderRadius: BorderRadius.circular(inputRadius),
         borderSide: focusedFieldBorder,
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(
-          inputRadius,
-        ),
+        borderRadius: BorderRadius.circular(inputRadius),
         borderSide: errorFieldBorder,
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(
-          inputRadius,
-        ),
+        borderRadius: BorderRadius.circular(inputRadius),
         borderSide: focusedFieldBorder,
       ),
     );
@@ -529,14 +421,10 @@ class AppStyles {
   static BoxDecoration primaryButtonDecoration() {
     return BoxDecoration(
       gradient: primaryGradient,
-      borderRadius: BorderRadius.circular(
-        primaryButtonRadius,
-      ),
+      borderRadius: BorderRadius.circular(primaryButtonRadius),
       boxShadow: [
         BoxShadow(
-          color: pink.withValues(
-            alpha: 0.20,
-          ),
+          color: pink.withValues(alpha: 0.20),
           blurRadius: 11,
           offset: const Offset(0, 4),
         ),
@@ -555,13 +443,9 @@ class AppStyles {
       shadowColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          primaryButtonRadius,
-        ),
+        borderRadius: BorderRadius.circular(primaryButtonRadius),
       ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 20,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
     );
   }
 
@@ -571,22 +455,13 @@ class AppStyles {
 
   static ButtonStyle secondaryButtonStyle() {
     return OutlinedButton.styleFrom(
-      backgroundColor: Colors.white.withValues(
-        alpha: 0.76,
-      ),
+      backgroundColor: Colors.white.withValues(alpha: 0.76),
       foregroundColor: navy,
-      side: const BorderSide(
-        color: Color(0xFFE0DDEA),
-        width: 1,
-      ),
+      side: const BorderSide(color: Color(0xFFE0DDEA), width: 1),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          secondaryButtonRadius,
-        ),
+        borderRadius: BorderRadius.circular(secondaryButtonRadius),
       ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 18,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
     );
   }
 
@@ -597,14 +472,8 @@ class AppStyles {
   static ButtonStyle textButtonStyle() {
     return TextButton.styleFrom(
       foregroundColor: purple,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 5,
-      ),
-      minimumSize: const Size(
-        0,
-        32,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      minimumSize: const Size(0, 32),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }

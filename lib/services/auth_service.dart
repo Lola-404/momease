@@ -10,8 +10,17 @@ class AuthService {
   // AUTH REDIRECT
   // ===============================================================
 
+  // Keep existing Pregnant Woman email verification unchanged.
   static const String _emailVerificationRedirect =
       'https://momease-email-verification.kyooi-pb22.workers.dev/email-verified.html';
+
+  // NEW: Password recovery opens MomEase Flutter App.
+  //
+  // Must also be added in:
+  // Supabase Dashboard > Authentication > URL Configuration
+  // > Redirect URLs
+  static const String _passwordRecoveryRedirect =
+      'io.momease.app://login-callback/reset-password';
 
   // ===============================================================
   // TIMEOUT
@@ -40,15 +49,11 @@ class AuthService {
   ///
   /// Supabase Auth creates the user inside auth.users.
   ///
-  /// The metadata below is used by the database trigger
-  /// `on_auth_user_created` to automatically create the matching
-  /// record inside public.user_accounts.
+  /// Metadata is used by the database trigger
+  /// on_auth_user_created to create the matching
+  /// public.user_accounts record.
   ///
-  /// After registration, Supabase sends an email verification link.
-  ///
-  /// Once the user confirms the email, Supabase redirects to the
-  /// MomEase email verification web page. From there, the user can
-  /// open the MomEase mobile application through the app deep link.
+  /// The existing email verification website is preserved.
   Future<AuthResponse> registerPregnantWoman({
     required String fullName,
     required String email,
@@ -59,7 +64,10 @@ class AuthService {
     final String cleanEmail = email.trim();
     final String cleanPhoneNumber = phoneNumber.trim();
 
-    debugPrint('[AUTH] Pregnant Woman registration started for: $cleanEmail');
+    debugPrint(
+      '[AUTH] Pregnant Woman registration started for: '
+      '$cleanEmail',
+    );
 
     try {
       debugPrint('[AUTH] Calling Supabase signUp...');
@@ -81,7 +89,8 @@ class AuthService {
 
       if (response.user != null) {
         debugPrint(
-          '[AUTH] User created successfully. User ID: ${response.user!.id}',
+          '[AUTH] User created successfully. '
+          'User ID: ${response.user!.id}',
         );
 
         if (response.user!.emailConfirmedAt == null) {
@@ -97,7 +106,8 @@ class AuthService {
         debugPrint('[AUTH] Registration returned an authenticated session.');
       } else {
         debugPrint(
-          '[AUTH] No session returned. Email verification may be required.',
+          '[AUTH] No session returned. '
+          'Email verification may be required.',
         );
       }
 
@@ -107,11 +117,9 @@ class AuthService {
         '[AUTH] Registration request timed out after '
         '${_authRequestTimeout.inSeconds} seconds.',
       );
-
       rethrow;
     } on AuthException catch (error) {
       debugPrint('[AUTH] Supabase registration error: ${error.message}');
-
       rethrow;
     } catch (error, stackTrace) {
       debugPrint('[AUTH] Unexpected registration error: $error');
@@ -150,7 +158,10 @@ class AuthService {
       if (response.user != null && response.session != null) {
         debugPrint('[AUTH] Login successful.');
       } else {
-        debugPrint('[AUTH] Login response did not contain a complete session.');
+        debugPrint(
+          '[AUTH] Login response did not contain '
+          'a complete session.',
+        );
       }
 
       return response;
@@ -159,11 +170,9 @@ class AuthService {
         '[AUTH] Login request timed out after '
         '${_authRequestTimeout.inSeconds} seconds.',
       );
-
       rethrow;
     } on AuthException catch (error) {
       debugPrint('[AUTH] Supabase login error: ${error.message}');
-
       rethrow;
     } catch (error, stackTrace) {
       debugPrint('[AUTH] Unexpected login error: $error');
@@ -194,11 +203,9 @@ class AuthService {
         '[AUTH] Logout request timed out after '
         '${_authRequestTimeout.inSeconds} seconds.',
       );
-
       rethrow;
     } on AuthException catch (error) {
       debugPrint('[AUTH] Supabase logout error: ${error.message}');
-
       rethrow;
     } catch (error, stackTrace) {
       debugPrint('[AUTH] Unexpected logout error: $error');
@@ -216,21 +223,37 @@ class AuthService {
   // FORGOT PASSWORD
   // ===============================================================
 
-  /// Send password recovery email.
+  /// Send a password recovery email.
   ///
-  /// A redirect URL can be supplied later when the complete
-  /// password recovery deep-link flow is configured.
+  /// By default, Supabase redirects the user to the
+  /// MomEase Flutter App's password recovery callback.
+  ///
+  /// An explicitly supplied redirectTo remains supported
+  /// for compatibility with existing callers.
   Future<void> sendPasswordResetEmail({
     required String email,
     String? redirectTo,
   }) async {
     final String cleanEmail = email.trim();
 
-    debugPrint('[AUTH] Password reset request started for: $cleanEmail');
+    final String effectiveRedirect =
+        (redirectTo != null && redirectTo.trim().isNotEmpty)
+        ? redirectTo.trim()
+        : _passwordRecoveryRedirect;
+
+    debugPrint('[AUTH] Password reset request started.');
+
+    // Log only the destination, not tokens or passwords.
+    debugPrint(
+      '[AUTH] Password recovery redirect configured: '
+      '$effectiveRedirect',
+    );
 
     try {
+      debugPrint('[AUTH] Calling Supabase resetPasswordForEmail...');
+
       await _supabase.auth
-          .resetPasswordForEmail(cleanEmail, redirectTo: redirectTo)
+          .resetPasswordForEmail(cleanEmail, redirectTo: effectiveRedirect)
           .timeout(_authRequestTimeout);
 
       debugPrint('[AUTH] Password reset email request completed.');
@@ -242,11 +265,17 @@ class AuthService {
 
       rethrow;
     } on AuthException catch (error) {
-      debugPrint('[AUTH] Supabase password reset error: ${error.message}');
+      debugPrint(
+        '[AUTH] Supabase password reset error: '
+        '${error.message}',
+      );
 
       rethrow;
     } catch (error, stackTrace) {
-      debugPrint('[AUTH] Unexpected password reset error: $error');
+      debugPrint(
+        '[AUTH] Unexpected password reset error: '
+        '${error.runtimeType}',
+      );
 
       debugPrintStack(
         label: '[AUTH] Password reset stack trace',
@@ -261,9 +290,13 @@ class AuthService {
   // UPDATE PASSWORD
   // ===============================================================
 
-  /// Update the authenticated user's password.
+  /// Update the currently authenticated user's password.
   ///
-  /// This will be used by the Reset Password screen.
+  /// This is used by the Reset Password screen after
+  /// Supabase successfully establishes a recovery session.
+  ///
+  /// This method does not independently verify that the
+  /// session originated from a password recovery link.
   Future<UserResponse> updatePassword({required String newPassword}) async {
     debugPrint('[AUTH] Password update started.');
 
@@ -283,11 +316,17 @@ class AuthService {
 
       rethrow;
     } on AuthException catch (error) {
-      debugPrint('[AUTH] Supabase password update error: ${error.message}');
+      debugPrint(
+        '[AUTH] Supabase password update error: '
+        '${error.message}',
+      );
 
       rethrow;
     } catch (error, stackTrace) {
-      debugPrint('[AUTH] Unexpected password update error: $error');
+      debugPrint(
+        '[AUTH] Unexpected password update error: '
+        '${error.runtimeType}',
+      );
 
       debugPrintStack(
         label: '[AUTH] Password update stack trace',
@@ -304,12 +343,11 @@ class AuthService {
 
   /// Activate an invited Confinement Provider account.
   ///
-  /// Call this only after the Provider successfully sets a password.
+  /// Call only after the Provider successfully sets a password.
   ///
-  /// Edge Function:
-  /// complete-provider-onboarding
+  /// Edge Function: complete-provider-onboarding
   ///
-  /// The backend activates:
+  /// Backend activates:
   /// - public.user_accounts
   /// - public.confinement_centres
   Future<void> activateProviderAccount() async {
@@ -324,7 +362,8 @@ class AuthService {
 
       if (session == null) {
         debugPrint(
-          '[AUTH] Provider activation denied: no authenticated session.',
+          '[AUTH] Provider activation denied: '
+          'no authenticated session.',
         );
 
         throw const AuthException(
@@ -337,7 +376,10 @@ class AuthService {
       // CALL SUPABASE EDGE FUNCTION
       // -----------------------------------------------------------
 
-      debugPrint('[AUTH] Calling complete-provider-onboarding Edge Function.');
+      debugPrint(
+        '[AUTH] Calling complete-provider-onboarding '
+        'Edge Function.',
+      );
 
       final FunctionResponse response = await _supabase.functions
           .invoke(
@@ -366,7 +408,8 @@ class AuthService {
 
       if (data is! Map || data['success'] != true) {
         debugPrint(
-          '[AUTH] Provider activation returned an unexpected response.',
+          '[AUTH] Provider activation returned '
+          'an unexpected response.',
         );
 
         throw const AuthException(
@@ -384,15 +427,24 @@ class AuthService {
 
       rethrow;
     } on AuthException catch (error) {
-      debugPrint('[AUTH] Provider activation auth error: ${error.message}');
+      debugPrint(
+        '[AUTH] Provider activation auth error: '
+        '${error.message}',
+      );
 
       rethrow;
     } on FunctionException catch (error) {
-      debugPrint('[AUTH] Provider activation Edge Function error: $error');
+      debugPrint(
+        '[AUTH] Provider activation Edge Function error: '
+        '$error',
+      );
 
       rethrow;
     } catch (error, stackTrace) {
-      debugPrint('[AUTH] Unexpected Provider activation error: $error');
+      debugPrint(
+        '[AUTH] Unexpected Provider activation error: '
+        '$error',
+      );
 
       debugPrintStack(
         label: '[AUTH] Provider activation stack trace',
