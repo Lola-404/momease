@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../auth/login_screen.dart';
 import '../home/pregnant_home_screen.dart';
 import 'package:momease/screens/pregnant_woman/premium_package_details.dart';
+import 'package:momease/services/premium_service.dart';
 
 class PregnantProfileScreen extends StatefulWidget {
   const PregnantProfileScreen({super.key, this.isPremium = false});
@@ -20,7 +21,37 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
   static const Color _grey = Color(0xFF8B8793);
   static const Color _line = Color(0xFFF0EDF0);
   bool _loggingOut = false;
+  bool _checkingPremium = true;
+  bool _isPremium = false;
+
   User? get _user => Supabase.instance.client.auth.currentUser;
+  @override
+  void initState() {
+    super.initState();
+    _isPremium = widget.isPremium;
+    _refreshPremiumStatus();
+  }
+
+  Future<void> _refreshPremiumStatus() async {
+    if (!mounted) return;
+    setState(() => _checkingPremium = true);
+    try {
+      debugPrint('[PregnantProfile] Checking Premium status from Supabase.');
+      final bool active = await PremiumService.instance.isPremiumActive();
+      if (!mounted) return;
+      setState(() => _isPremium = active);
+      debugPrint('[PregnantProfile] Premium active: $active');
+    } catch (error, stackTrace) {
+      debugPrint('[PregnantProfile] Premium status check failed: $error');
+      debugPrintStack(
+        label: '[PregnantProfile] Premium status stack trace',
+        stackTrace: stackTrace,
+      );
+    } finally {
+      if (mounted) setState(() => _checkingPremium = false);
+    }
+  }
+
   String get _displayName {
     final metadata = _user?.userMetadata ?? {};
     for (final key in ['full_name', 'display_name', 'name']) {
@@ -151,7 +182,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                     child: ElevatedButton(
                       onPressed: () {
                         Navigator.pop(sheetContext);
-                        _showUpgradeMessage();
+                        _openPremiumDetails();
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _pink,
@@ -214,11 +245,6 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
         ),
       ],
     );
-  }
-
-  void _showUpgradeMessage() {
-    debugPrint('[PregnantProfile] Premium upgrade requested');
-    _showMessage('Premium payment is not available yet.');
   }
 
   Future<void> _logout() async {
@@ -301,7 +327,9 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                             const SizedBox(height: 12),
                             _buildCaregiverCard(),
                             const SizedBox(height: 26),
-                            if (widget.isPremium)
+                            if (_checkingPremium)
+                              _buildPremiumChecking()
+                            else if (_isPremium)
                               _buildPremiumActive()
                             else
                               _buildPremiumCard(),
@@ -426,13 +454,13 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
           child: _buildQuickCard(
             title: 'Health Records',
             icon: Icons.favorite_border_rounded,
-            background: widget.isPremium
+            background: _isPremium
                 ? const Color(0xFFF1E3FA)
                 : const Color(0xFFE8E6E9),
-            foreground: widget.isPremium ? _purple : const Color(0xFF97919B),
-            locked: !widget.isPremium,
+            foreground: _isPremium ? _purple : const Color(0xFF97919B),
+            locked: !_isPremium,
             onTap: () {
-              if (!widget.isPremium) {
+              if (!_isPremium) {
                 _showPremium();
               } else {
                 _showMessage('Health Records page is not connected yet.');
@@ -524,7 +552,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
             ),
           ),
         ),
-        if (!widget.isPremium)
+        if (!_isPremium)
           const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -546,13 +574,13 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
 
   Widget _buildCaregiverCard() {
     return Material(
-      color: widget.isPremium
+      color: _isPremium
           ? const Color(0xFFF8EDF5)
           : const Color(0xFFF0EEF1),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: widget.isPremium
+        onTap: _isPremium
             ? () => _showMessage('Caregiver linking is not connected yet.')
             : _showPremium,
         child: Padding(
@@ -576,7 +604,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                     Text(
                       'No Caregiver Linked',
                       style: TextStyle(
-                        color: widget.isPremium
+                        color: _isPremium
                             ? _navy
                             : const Color(0xFF77717A),
                         fontSize: 12,
@@ -585,7 +613,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      widget.isPremium
+                      _isPremium
                           ? 'Tap to manage your caregiver'
                           : 'Upgrade to connect a caregiver',
                       style: const TextStyle(color: _grey, fontSize: 10),
@@ -594,7 +622,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                 ),
               ),
               Icon(
-                widget.isPremium
+                _isPremium
                     ? Icons.chevron_right_rounded
                     : Icons.lock_outline_rounded,
                 color: _grey,
@@ -610,11 +638,16 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
   // ==========================================================
   // MOMEASE PREMIUM
   // ==========================================================
-  void _openPremiumDetails() {
+  Future<void> _openPremiumDetails() async {
     debugPrint('[PregnantProfile] Opening Premium Package Details');
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const PremiumPackageDetailsScreen()),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PremiumPackageDetailsScreen(),
+      ),
     );
+    if (!mounted) return;
+    debugPrint('[PregnantProfile] Refreshing Premium status after return.');
+    await _refreshPremiumStatus();
   }
 
   Widget _buildPremiumCard() {
@@ -741,7 +774,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                 color: Colors.transparent,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(28),
-                  onTap: _showUpgradeMessage,
+                  onTap: _openPremiumDetails,
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -791,6 +824,40 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPremiumChecking() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F4F8),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: const Row(
+        children: [
+          SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: _purple,
+            ),
+          ),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Checking MomEase Premium status...',
+              style: TextStyle(
+                color: _navy,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

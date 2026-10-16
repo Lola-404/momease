@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../controllers/auth_controller.dart';
 import '../../utils/app_styles.dart';
 import '../terms_privacy_screen.dart';
@@ -74,82 +75,78 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
   // ==========================================================================
 
   Future<void> _handleCreateAccount() async {
-  FocusScope.of(context).unfocus();
+    FocusScope.of(context).unfocus();
 
-  final bool formValid = _formKey.currentState?.validate() ?? false;
+    final bool formValid = _formKey.currentState?.validate() ?? false;
 
-  if (!formValid || _isLoading) {
-    return;
-  }
-
-  if (!_acceptedTerms) {
-    await _showErrorDialog(
-      'Please agree to the Terms & Privacy Policy.',
-    );
-    return;
-  }
-
-  setState(() {
-    _isLoading = true;
-  });
-
-  final AuthController authController = AuthController();
-
-  try {
-    final bool success = await authController.registerPregnantWoman(
-      fullName: _fullNameController.text.trim(),
-      email: _emailController.text.trim(),
-      phoneNumber: _phoneController.text.trim(),
-      password: _passwordController.text,
-      confirmPassword: _confirmPasswordController.text,
-    );
-
-    if (!mounted) {
+    if (!formValid || _isLoading) {
       return;
     }
 
-    if (!success) {
-      await _showErrorDialog(
-        authController.errorMessage ??
-            'Unable to create account. Please try again.',
+    if (!_acceptedTerms) {
+      await _showErrorDialog('Please agree to the Terms & Privacy Policy.');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    final AuthController authController = AuthController();
+
+    try {
+      final bool success = await authController.registerPregnantWoman(
+        fullName: _fullNameController.text.trim(),
+        email: _emailController.text.trim(),
+        phoneNumber: _phoneController.text.trim(),
+        password: _passwordController.text,
+        confirmPassword: _confirmPasswordController.text,
       );
-      return;
-    }
 
-    // Registration succeeded.
-    // Email confirmation is enabled in Supabase,
-    // so the user must verify the email before logging in.
-    await _showRegistrationSuccessDialog(
-      requiresEmailConfirmation: true,
-    );
+      if (!mounted) {
+        return;
+      }
 
-    if (!mounted) {
-      return;
-    }
+      if (!success) {
+        await _showErrorDialog(
+          authController.errorMessage ??
+              'Unable to create account. Please try again.',
+        );
+        return;
+      }
 
-    // Return to Login only after the user presses OK.
-    Navigator.of(context).popUntil((route) => route.isFirst);
-  } catch (error, stackTrace) {
-    debugPrint('Pregnant registration error: $error');
-    debugPrintStack(stackTrace: stackTrace);
+      // Registration succeeded.
+      // Email confirmation is enabled in Supabase,
+      // so the user must verify the email before logging in.
+      await _showRegistrationSuccessDialog(requiresEmailConfirmation: true);
 
-    if (!mounted) {
-      return;
-    }
+      if (!mounted) {
+        return;
+      }
 
-    await _showErrorDialog(
-      'Something went wrong while creating your account. Please try again.',
-    );
-  } finally {
-    authController.dispose();
+      // Return to Login only after the user presses OK.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (error, stackTrace) {
+      debugPrint('Pregnant registration error: $error');
+      debugPrintStack(stackTrace: stackTrace);
 
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-      });
+      if (!mounted) {
+        return;
+      }
+
+      await _showErrorDialog(
+        'Something went wrong while creating your account. Please try again.',
+      );
+    } finally {
+      authController.dispose();
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
-}
 
   // ==========================================================================
 
@@ -334,6 +331,12 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
       return 'Please enter a valid full name.';
     }
 
+    // Allow letters with normal name separators only.
+    // Numbers and unusual symbols are not accepted.
+    if (!RegExp(r"^[A-Za-z]+(?:[ .'-][A-Za-z]+)*$").hasMatch(text)) {
+      return 'Name can only contain letters and normal name separators.';
+    }
+
     return null;
   }
 
@@ -360,10 +363,25 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
       return 'Please enter your phone number.';
     }
 
-    final String numbersOnly = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (!RegExp(r'^[0-9]+$').hasMatch(phone)) {
+      return 'Phone number can only contain numbers.';
+    }
 
-    if (numbersOnly.length < 8) {
-      return 'Please enter a valid phone number.';
+    // Malaysian mobile number in local format.
+    // 011 / 015 use 8 subscriber digits (11 digits total).
+    // Other common 01X mobile prefixes use 7 subscriber digits
+    // (10 digits total).
+    final bool validMalaysianMobile = RegExp(
+      r'^(?:(?:011|015)[0-9]{8}|01[02-46-9][0-9]{7})$',
+    ).hasMatch(phone);
+
+    if (!validMalaysianMobile) {
+      return 'Enter a valid Malaysian mobile number starting with 01.';
+    }
+
+    final String subscriberPart = phone.substring(3);
+    if (RegExp(r'^([0-9])\1+$').hasMatch(subscriberPart)) {
+      return 'Please enter a valid Malaysian mobile number.';
     }
 
     return null;
@@ -825,6 +843,12 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
                                         textInputAction: TextInputAction.next,
 
                                         validator: _validatePhone,
+
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter
+                                              .digitsOnly,
+                                          LengthLimitingTextInputFormatter(11),
+                                        ],
                                       ),
 
                                       SizedBox(height: fieldGap),
@@ -1176,6 +1200,8 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
     ValueChanged<String>? onFieldSubmitted,
 
     ValueChanged<String>? onChanged,
+
+    List<TextInputFormatter>? inputFormatters,
   }) {
     return TextFormField(
       controller: controller,
@@ -1191,6 +1217,8 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
       onFieldSubmitted: onFieldSubmitted,
 
       onChanged: onChanged,
+
+      inputFormatters: inputFormatters,
 
       autocorrect: false,
 

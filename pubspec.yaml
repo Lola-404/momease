@@ -36,7 +36,13 @@ dependencies:
   # SOS Emergency - Phone Dialer
   url_launcher: ^6.3.2
 
-dev_dependencies:
+  # Premium Payment - PayPal Sandbox Checkout
+  webview_flutter: ^4.13.0
+
+# Profile Photo - Select Image from Gallery
+  image_picker: ^1.2.1
+  
+  dev_dependencies:
   flutter_test:
     sdk: flutter
 
@@ -47,7 +53,7 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.4
 
 # App Launcher Icon Configuration
-flutter_launcher_icons:
+  flutter_launcher_icons:
   android: true
   ios: false
   image_path: "assets/images/app_icon.png"

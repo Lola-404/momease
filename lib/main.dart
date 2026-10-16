@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/supabase_config.dart';
+import 'services/premium_service.dart';
 
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/provider_set_password_screen.dart';
@@ -64,6 +65,11 @@ class _MomEaseAppState extends State<MomEaseApp> {
   StreamSubscription<Uri>? _appLinksSubscription;
 
   static const String _callbackScheme = 'io.momease.app';
+
+  // =============================================================
+  // AUTH CALLBACK
+  // =============================================================
+
   static const String _callbackHost = 'login-callback';
 
   static const String _providerInvitationPath = '/provider-invite';
@@ -71,12 +77,23 @@ class _MomEaseAppState extends State<MomEaseApp> {
   static const String _resetPasswordPath = '/reset-password';
 
   // =============================================================
+  // PAYPAL CALLBACK
+  // =============================================================
+
+  static const String _paypalSuccessHost = 'paypal-success';
+
+  static const String _paypalCancelHost = 'paypal-cancel';
+
+  // =============================================================
   // PROVIDER INVITATION STATE
   // =============================================================
 
   bool _providerInvitationPending = false;
+
   bool _checkingProviderInvitation = false;
+
   bool _providerSetPasswordScreenShown = false;
+
   bool _providerPasswordSetupCompleted = false;
 
   Timer? _invitationSessionTimer;
@@ -114,6 +131,22 @@ class _MomEaseAppState extends State<MomEaseApp> {
   );
 
   // =============================================================
+  // PAYPAL PAYMENT STATE
+  // =============================================================
+
+  /// PayPal order approved by the buyer.
+  ///
+  /// IMPORTANT:
+  /// PayPal approval does NOT mean payment is completed.
+  /// The Supabase backend must still securely capture and
+  /// verify the PayPal order.
+  String? _pendingPayPalOrderId;
+
+  /// Prevent duplicate processing if Android/browser sends the
+  /// same callback more than once.
+  bool _handlingPayPalCallback = false;
+
+  // =============================================================
   // INITIALIZATION
   // =============================================================
 
@@ -124,6 +157,7 @@ class _MomEaseAppState extends State<MomEaseApp> {
     debugPrint('[APP] MomEase application initialized.');
 
     _listenToAuthChanges();
+
     _initializeDeepLinks();
   }
 
@@ -171,7 +205,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
         debugPrint('[DEEP LINK] No initial link.');
       }
     } catch (error, stackTrace) {
-      debugPrint('[DEEP LINK] Failed to read initial link: $error');
+      debugPrint(
+        '[DEEP LINK] Failed to read initial link: '
+        '$error',
+      );
 
       debugPrintStack(
         label: '[DEEP LINK] Initial link stack trace',
@@ -188,7 +225,7 @@ class _MomEaseAppState extends State<MomEaseApp> {
     if (!mounted) return;
 
     // Never log the complete callback URL because it may contain
-    // authentication credentials.
+    // authentication or payment information.
     debugPrint(
       '[DEEP LINK] Scheme: ${uri.scheme}, '
       'Host: ${uri.host}, '
@@ -196,11 +233,57 @@ class _MomEaseAppState extends State<MomEaseApp> {
     );
 
     // -----------------------------------------------------------
-    // VALIDATE MOMEASE CALLBACK
+    // VALIDATE MOMEASE SCHEME
     // -----------------------------------------------------------
 
-    if (uri.scheme != _callbackScheme || uri.host != _callbackHost) {
-      debugPrint('[DEEP LINK] Ignored unrelated deep link.');
+    if (uri.scheme != _callbackScheme) {
+      debugPrint(
+        '[DEEP LINK] '
+        'Ignored unrelated deep link scheme.',
+      );
+
+      return;
+    }
+
+    // -----------------------------------------------------------
+    // PAYPAL PAYMENT SUCCESS
+    // -----------------------------------------------------------
+
+    if (uri.host == _paypalSuccessHost) {
+      debugPrint(
+        '[PAYPAL] '
+        'PayPal approval callback detected.',
+      );
+
+      unawaited(_handlePayPalSuccess(uri));
+
+      return;
+    }
+
+    // -----------------------------------------------------------
+    // PAYPAL PAYMENT CANCELLED
+    // -----------------------------------------------------------
+
+    if (uri.host == _paypalCancelHost) {
+      debugPrint(
+        '[PAYPAL] '
+        'PayPal cancellation callback detected.',
+      );
+
+      _handlePayPalCancel();
+
+      return;
+    }
+
+    // -----------------------------------------------------------
+    // AUTH CALLBACK VALIDATION
+    // -----------------------------------------------------------
+
+    if (uri.host != _callbackHost) {
+      debugPrint(
+        '[DEEP LINK] '
+        'Ignored unrelated MomEase callback.',
+      );
 
       return;
     }
@@ -210,7 +293,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
     // -----------------------------------------------------------
 
     if (uri.path == _providerInvitationPath) {
-      debugPrint('[DEEP LINK] Provider invitation route detected.');
+      debugPrint(
+        '[DEEP LINK] '
+        'Provider invitation route detected.',
+      );
 
       _handleProviderInvitation(uri);
 
@@ -222,11 +308,17 @@ class _MomEaseAppState extends State<MomEaseApp> {
     // -----------------------------------------------------------
 
     if (uri.path == _resetPasswordPath) {
-      debugPrint('[DEEP LINK] Password recovery route detected.');
+      debugPrint(
+        '[DEEP LINK] '
+        'Password recovery route detected.',
+      );
 
       _passwordRecoveryLinkReceived = true;
 
-      debugPrint('[RESET PASSWORD] Recovery link received.');
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Recovery link received.',
+      );
 
       // First immediate check.
       _tryOpenResetPasswordScreen();
@@ -243,9 +335,185 @@ class _MomEaseAppState extends State<MomEaseApp> {
     // NORMAL AUTH CALLBACK
     // -----------------------------------------------------------
 
-    debugPrint('[DEEP LINK] Normal authentication callback detected.');
+    debugPrint(
+      '[DEEP LINK] '
+      'Normal authentication callback detected.',
+    );
 
     // Existing email verification remains independent.
+  }
+
+  // =============================================================
+  // HANDLE PAYPAL SUCCESS CALLBACK
+  // =============================================================
+
+  Future<void> _handlePayPalSuccess(Uri uri) async {
+    if (!mounted) return;
+
+    if (_handlingPayPalCallback) {
+      debugPrint(
+        '[PAYPAL] '
+        'Callback is already being handled.',
+      );
+
+      return;
+    }
+
+    final String orderId = uri.queryParameters['orderId']?.trim() ?? '';
+
+    if (orderId.isEmpty) {
+      debugPrint(
+        '[PAYPAL] '
+        'Rejected success callback: PayPal Order ID is missing.',
+      );
+
+      _showPayPalMessage(
+        'MomEase could not identify this PayPal payment. '
+        'Please return to Premium and check your payment status.',
+      );
+
+      return;
+    }
+
+    final Session? session = _supabase.auth.currentSession;
+
+    if (session == null || session.isExpired) {
+      debugPrint(
+        '[PAYPAL] '
+        'Payment callback received without a valid MomEase session.',
+      );
+
+      _showPayPalMessage(
+        'Your PayPal approval was received, but your MomEase session '
+        'is no longer active. Please log in again to check your '
+        'Premium status.',
+      );
+
+      return;
+    }
+
+    _handlingPayPalCallback = true;
+    _pendingPayPalOrderId = orderId;
+
+    debugPrint('[PAYPAL] PayPal Order ID received successfully.');
+
+    debugPrint('[PAYPAL] Starting secure backend capture.');
+
+    _showPayPalMessage(
+      'PayPal approval received. Confirming your payment securely...',
+    );
+
+    try {
+      final PremiumPaymentResult result = await PremiumService.instance
+          .capturePendingPayPalOrder(orderId: orderId);
+
+      if (!mounted) return;
+
+      if (!result.premiumActive) {
+        throw const PremiumException(
+          'Payment was received, but Premium activation could not be '
+          'confirmed. Please check your Premium status.',
+        );
+      }
+
+      _pendingPayPalOrderId = null;
+
+      debugPrint(
+        '[PAYPAL] Payment captured successfully. '
+        'Payment ID: ${result.paymentId}, '
+        'Subscription ID: ${result.subscriptionId}.',
+      );
+
+      debugPrint('[PAYPAL] MomEase Premium is ACTIVE.');
+
+      _showPayPalMessage(
+        result.alreadyCompleted
+            ? 'MomEase Premium is already active for your account.'
+            : 'Payment successful! MomEase Premium is now active.',
+      );
+    } on PremiumException catch (error) {
+      debugPrint(
+        '[PAYPAL] Secure payment confirmation failed: ${error.message}',
+      );
+
+      if (!mounted) return;
+
+      _showPayPalMessage(error.message);
+    } catch (error, stackTrace) {
+      debugPrint('[PAYPAL] Unexpected payment confirmation error: $error');
+
+      debugPrintStack(
+        label: '[PAYPAL] Capture stack trace',
+        stackTrace: stackTrace,
+      );
+
+      if (!mounted) return;
+
+      _showPayPalMessage(
+        'MomEase could not confirm the PayPal payment. '
+        'Please check your Premium status before trying again.',
+      );
+    } finally {
+      _handlingPayPalCallback = false;
+
+      debugPrint('[PAYPAL] Callback processing finished.');
+    }
+  }
+
+  // =============================================================
+  // HANDLE PAYPAL CANCEL CALLBACK
+  // =============================================================
+
+  void _handlePayPalCancel() {
+    if (!mounted) return;
+
+    debugPrint(
+      '[PAYPAL] '
+      'User returned from a cancelled PayPal checkout.',
+    );
+
+    _pendingPayPalOrderId = null;
+    _handlingPayPalCallback = false;
+
+    PremiumService.instance.resetPendingPayment();
+
+    _showPayPalMessage(
+      'PayPal payment was cancelled. '
+      'No Premium payment was completed.',
+    );
+  }
+
+  // =============================================================
+  // SHOW PAYPAL MESSAGE
+  // =============================================================
+
+  void _showPayPalMessage(String message) {
+    if (!mounted) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      final BuildContext? context = _navigatorKey.currentContext;
+
+      if (context == null) {
+        debugPrint(
+          '[PAYPAL] '
+          'Message could not be displayed: '
+          'Navigator context unavailable.',
+        );
+
+        return;
+      }
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(seconds: 6),
+          ),
+        );
+    });
   }
 
   // =============================================================
@@ -253,11 +521,15 @@ class _MomEaseAppState extends State<MomEaseApp> {
   // =============================================================
 
   void _listenToAuthChanges() {
-    debugPrint('[AUTH] Starting authentication state listener.');
+    debugPrint(
+      '[AUTH] '
+      'Starting authentication state listener.',
+    );
 
     _authSubscription = _supabase.auth.onAuthStateChange.listen(
       (AuthState authState) {
         final AuthChangeEvent event = authState.event;
+
         final Session? session = authState.session;
 
         debugPrint('[AUTH] Event received: $event');
@@ -270,6 +542,13 @@ class _MomEaseAppState extends State<MomEaseApp> {
           debugPrint('[AUTH] User signed out.');
 
           _clearPasswordRecoveryState();
+
+          // Clear temporary PayPal callback state.
+          _pendingPayPalOrderId = null;
+
+          _handlingPayPalCallback = false;
+
+          PremiumService.instance.resetPendingPayment();
 
           // Preserve existing Provider Invitation behavior.
           if (!_providerPasswordSetupCompleted) {
@@ -401,6 +680,7 @@ class _MomEaseAppState extends State<MomEaseApp> {
     ) {
       if (!mounted) {
         timer.cancel();
+
         return;
       }
 
@@ -412,6 +692,7 @@ class _MomEaseAppState extends State<MomEaseApp> {
         );
 
         timer.cancel();
+
         return;
       }
 
@@ -423,6 +704,7 @@ class _MomEaseAppState extends State<MomEaseApp> {
         );
 
         timer.cancel();
+
         return;
       }
 
@@ -438,7 +720,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
         '$_passwordRecoveryAttempt/'
         '$_maxPasswordRecoveryAttempts. '
         'Session valid: $validSession. '
-        'Authorized: $_passwordRecoveryAuthorized.',
+        'Authorized: '
+        '$_passwordRecoveryAuthorized.',
       );
 
       // Preferred path:
@@ -509,7 +792,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
   void _tryOpenResetPasswordScreen() {
     if (!mounted) return;
 
-    debugPrint('[RESET PASSWORD] Checking recovery readiness.');
+    debugPrint(
+      '[RESET PASSWORD] '
+      'Checking recovery readiness.',
+    );
 
     // -----------------------------------------------------------
     // REQUIRE CORRECT DEEP LINK
@@ -576,7 +862,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
     if (!mounted) return;
 
     if (_resetPasswordScreenShown) {
-      debugPrint('[RESET PASSWORD] Screen already shown.');
+      debugPrint(
+        '[RESET PASSWORD] '
+        'Screen already shown.',
+      );
 
       return;
     }
@@ -683,7 +972,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
   // =============================================================
 
   void _clearPasswordRecoveryState() {
-    debugPrint('[RESET PASSWORD] Clearing recovery state.');
+    debugPrint(
+      '[RESET PASSWORD] '
+      'Clearing recovery state.',
+    );
 
     _passwordRecoveryTimer?.cancel();
 
@@ -812,7 +1104,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
     _checkingProviderInvitation = true;
 
-    debugPrint('[PROVIDER INVITATION] Checking account.');
+    debugPrint(
+      '[PROVIDER INVITATION] '
+      'Checking account.',
+    );
 
     try {
       final User? user = _supabase.auth.currentUser;
@@ -922,7 +1217,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
     } on PostgrestException catch (error) {
       debugPrint(
         '[PROVIDER INVITATION] '
-        'Database error: ${error.message}',
+        'Database error: '
+        '${error.message}',
       );
 
       _showInvitationMessage(
@@ -932,7 +1228,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
     } catch (error, stackTrace) {
       debugPrint(
         '[PROVIDER INVITATION] '
-        'Unexpected error: ${error.runtimeType}',
+        'Unexpected error: '
+        '${error.runtimeType}',
       );
 
       _showInvitationMessage(
@@ -941,7 +1238,9 @@ class _MomEaseAppState extends State<MomEaseApp> {
       );
 
       debugPrintStack(
-        label: '[PROVIDER INVITATION] Stack trace',
+        label:
+            '[PROVIDER INVITATION] '
+            'Stack trace',
         stackTrace: stackTrace,
       );
     } finally {
@@ -984,7 +1283,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
         return;
       }
 
-      debugPrint('[PROVIDER] Opening Set Password screen.');
+      debugPrint(
+        '[PROVIDER] '
+        'Opening Set Password screen.',
+      );
 
       navigator.pushAndRemoveUntil(
         MaterialPageRoute<void>(
@@ -1002,7 +1304,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
   // =============================================================
 
   Future<void> _completeProviderPasswordSetup() async {
-    debugPrint('[PROVIDER] Password setup callback received.');
+    debugPrint(
+      '[PROVIDER] '
+      'Password setup callback received.',
+    );
 
     try {
       _providerPasswordSetupCompleted = true;
@@ -1010,7 +1315,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
       if (_supabase.auth.currentSession != null) {
         await _supabase.auth.signOut();
 
-        debugPrint('[PROVIDER] Setup session signed out.');
+        debugPrint(
+          '[PROVIDER] '
+          'Setup session signed out.',
+        );
       }
 
       _providerInvitationPending = false;
@@ -1022,7 +1330,8 @@ class _MomEaseAppState extends State<MomEaseApp> {
       _providerPasswordSetupCompleted = false;
 
       debugPrint(
-        '[PROVIDER] Sign-out failed: '
+        '[PROVIDER] '
+        'Sign-out failed: '
         '${error.message}',
       );
 
@@ -1031,12 +1340,15 @@ class _MomEaseAppState extends State<MomEaseApp> {
       _providerPasswordSetupCompleted = false;
 
       debugPrint(
-        '[PROVIDER] Completion error: '
+        '[PROVIDER] '
+        'Completion error: '
         '${error.runtimeType}',
       );
 
       debugPrintStack(
-        label: '[PROVIDER] Completion stack trace',
+        label:
+            '[PROVIDER] '
+            'Completion stack trace',
         stackTrace: stackTrace,
       );
 
@@ -1055,12 +1367,18 @@ class _MomEaseAppState extends State<MomEaseApp> {
       final NavigatorState? navigator = _navigatorKey.currentState;
 
       if (navigator == null) {
-        debugPrint('[NAVIGATION] Navigator not ready.');
+        debugPrint(
+          '[NAVIGATION] '
+          'Navigator not ready.',
+        );
 
         return;
       }
 
-      debugPrint('[NAVIGATION] Opening Login screen.');
+      debugPrint(
+        '[NAVIGATION] '
+        'Opening Login screen.',
+      );
 
       navigator.pushAndRemoveUntil(
         MaterialPageRoute<void>(builder: (context) => const LoginScreen()),
@@ -1075,7 +1393,10 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
   @override
   void dispose() {
-    debugPrint('[APP] Disposing application listeners.');
+    debugPrint(
+      '[APP] '
+      'Disposing application listeners.',
+    );
 
     _authSubscription.cancel();
 

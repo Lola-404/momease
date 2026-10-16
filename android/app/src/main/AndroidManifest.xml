@@ -1,4 +1,3 @@
-
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- ============================================================= -->
@@ -10,7 +9,8 @@
         2. OpenStreetMap map tiles
         3. Nominatim reverse geocoding
         4. Overpass API hospital search
-        5. Other HTTPS API requests
+        5. PayPal Sandbox payment
+        6. Other HTTPS API requests
     -->
 
     <uses-permission
@@ -67,14 +67,14 @@
                 android:resource="@style/NormalTheme" />
 
             <!-- ========================================================= -->
-            <!-- SUPABASE AUTH DEEP LINK CONFIGURATION -->
+            <!-- DEEP LINK CONFIGURATION -->
             <!-- ========================================================= -->
             <!--
                 Disable Flutter's default deep-link routing.
 
-                Supabase Flutter handles authentication
-                callbacks, while AppLinks is used for
-                application-level navigation.
+                Supabase Flutter handles authentication callbacks,
+                while AppLinks is used for application-level
+                navigation such as PayPal payment callbacks.
 
                 This helps prevent routing conflicts.
             -->
@@ -99,7 +99,7 @@
             <!-- MOMEASE AUTH DEEP LINK -->
             <!-- ========================================================= -->
             <!--
-                Supported callback URLs:
+                Supported authentication callback URLs:
 
                 1. Normal authentication:
                    io.momease.app://login-callback/
@@ -138,6 +138,61 @@
                 <data
                     android:scheme="io.momease.app"
                     android:host="login-callback" />
+            </intent-filter>
+
+            <!-- ========================================================= -->
+            <!-- PAYPAL PAYMENT DEEP LINKS -->
+            <!-- ========================================================= -->
+            <!--
+                PayPal Sandbox does not activate Premium directly.
+
+                Payment flow:
+
+                PayPal
+                    ->
+                HTTPS Cloudflare callback
+                    ->
+                MomEase deep link
+                    ->
+                Flutter AppLinks
+                    ->
+                Supabase paypal-capture-order
+                    ->
+                Premium activation
+
+                Supported payment callbacks:
+
+                1. Successful PayPal approval:
+                   io.momease.app://paypal-success?orderId=...
+
+                2. Cancelled PayPal checkout:
+                   io.momease.app://paypal-cancel
+
+                The paypal-success callback only means that
+                the buyer approved the payment.
+
+                The Supabase backend must still capture and
+                verify the PayPal order before Premium becomes
+                active.
+            -->
+
+            <intent-filter>
+                <action
+                    android:name="android.intent.action.VIEW" />
+
+                <category
+                    android:name="android.intent.category.DEFAULT" />
+
+                <category
+                    android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="io.momease.app"
+                    android:host="paypal-success" />
+
+                <data
+                    android:scheme="io.momease.app"
+                    android:host="paypal-cancel" />
             </intent-filter>
 
         </activity>
