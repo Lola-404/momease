@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../widgets/clinic_admin_bottom_nav.dart';
 import '../admin/partnership_application_detail_screen.dart';
 import '../admin/partnership_applications_screen.dart';
+import '../auth/login_screen.dart';
 
 class ClinicAdminHomeScreen extends StatefulWidget {
   const ClinicAdminHomeScreen({super.key});
@@ -223,6 +224,113 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
     );
   }
 
+  Future<void> _logout() async {
+    debugPrint(
+      '[ClinicAdminHomeScreen] '
+      'Logout requested.',
+    );
+
+    final bool? shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Text(
+            'Logout',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          content: const Text(
+            'Are you sure you want to logout from MomEase?',
+            style: TextStyle(color: Color(0xFF6F6A72)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(false);
+              },
+              child: const Text(
+                'Cancel',
+                style: TextStyle(
+                  color: Color(0xFF6F6A72),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _darkPink,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () {
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text(
+                'Logout',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldLogout != true) {
+      debugPrint(
+        '[ClinicAdminHomeScreen] '
+        'Logout cancelled.',
+      );
+      return;
+    }
+
+    try {
+      debugPrint(
+        '[ClinicAdminHomeScreen] '
+        'Signing out from Supabase...',
+      );
+
+      await _supabase.auth.signOut();
+
+      debugPrint(
+        '[ClinicAdminHomeScreen] '
+        'Logout successful.',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (BuildContext context) {
+            return const LoginScreen();
+          },
+        ),
+        (Route<dynamic> route) => false,
+      );
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[ClinicAdminHomeScreen] '
+        'Logout failed: $error',
+      );
+
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to logout. Please try again.')),
+      );
+    }
+  }
+
   // ==========================================================================
   // BUILD
   // ==========================================================================
@@ -406,13 +514,48 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
   }
 
   Widget _buildProfileButton() {
-    return InkWell(
-      borderRadius: BorderRadius.circular(50),
-      onTap: () {
+    return PopupMenuButton<String>(
+      tooltip: 'Profile',
+      offset: const Offset(0, 42),
+      color: Colors.white,
+      elevation: 5,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      onOpened: () {
         debugPrint(
           '[ClinicAdminHomeScreen] '
-          'Profile button pressed.',
+          'Profile menu opened.',
         );
+      },
+      onSelected: (String value) {
+        debugPrint(
+          '[ClinicAdminHomeScreen] '
+          'Profile menu selected: $value',
+        );
+
+        if (value == 'logout') {
+          _logout();
+        }
+      },
+      itemBuilder: (BuildContext context) {
+        return <PopupMenuEntry<String>>[
+          const PopupMenuItem<String>(
+            value: 'logout',
+            child: Row(
+              children: [
+                Icon(Icons.logout_rounded, color: _darkPink, size: 20),
+                SizedBox(width: 10),
+                Text(
+                  'Logout',
+                  style: TextStyle(
+                    color: Color(0xFF282228),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ];
       },
       child: Container(
         width: 34,

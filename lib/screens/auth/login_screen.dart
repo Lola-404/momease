@@ -325,22 +325,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // ==========================================================================
 
-  // GOOGLE
-
-  // ==========================================================================
-
-  void _handleGoogleLogin() {
-    FocusScope.of(context).unfocus();
-
-    MomEaseSnackBar.showInfo(
-      context,
-
-      message: 'Google Sign-In will be connected later.',
-    );
-  }
-
-  // ==========================================================================
-
   // ERROR MESSAGE
 
   // ==========================================================================
@@ -677,34 +661,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                     // ========================================
 
-                                    // OR
-
-                                    // ========================================
-                                    _buildOrDivider(),
-
-                                    SizedBox(height: compactHeight ? 11 : 14),
-
-                                    // ========================================
-
-                                    // GOOGLE
-
-                                    // ========================================
-                                    Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: (screenWidth * 0.02).clamp(
-                                          0.0,
-
-                                          8.0,
-                                        ),
-                                      ),
-
-                                      child: _buildGoogleButton(),
-                                    ),
-
-                                    SizedBox(height: sectionSpacing),
-
-                                    // ========================================
-
                                     // CREATE ACCOUNT
 
                                     // ========================================
@@ -963,90 +919,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 )
               : const Text('Log In', style: AppStyles.primaryButtonText),
-        ),
-      ),
-    );
-  }
-
-  // ==========================================================================
-
-  // OR DIVIDER
-
-  // ==========================================================================
-
-  Widget _buildOrDivider() {
-    return const Row(
-      children: [
-        Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
-
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 17),
-
-          child: Text(
-            'or',
-
-            style: TextStyle(
-              color: AppStyles.purple,
-
-              fontSize: 12,
-
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-
-        Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
-      ],
-    );
-  }
-
-  // ==========================================================================
-
-  // GOOGLE BUTTON
-
-  // ==========================================================================
-
-  Widget _buildGoogleButton() {
-    return SizedBox(
-      width: double.infinity,
-
-      height: AppStyles.secondaryButtonHeight,
-
-      child: OutlinedButton(
-        onPressed: _handleGoogleLogin,
-
-        style: AppStyles.secondaryButtonStyle(),
-
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-
-          mainAxisAlignment: MainAxisAlignment.center,
-
-          children: [
-            Image.asset(
-              'assets/images/branding/google_icon.png',
-
-              width: AppStyles.googleIconSize,
-
-              height: AppStyles.googleIconSize,
-
-              fit: BoxFit.contain,
-            ),
-
-            const SizedBox(width: 13),
-
-            const Flexible(
-              child: Text(
-                'Continue with Google',
-
-                maxLines: 1,
-
-                overflow: TextOverflow.ellipsis,
-
-                style: AppStyles.secondaryButtonText,
-              ),
-            ),
-          ],
         ),
       ),
     );

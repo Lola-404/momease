@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:momease/widgets/snackbar.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../auth/login_screen.dart';
 import '../home/pregnant_home_screen.dart';
@@ -23,6 +27,21 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
   bool _loggingOut = false;
   bool _checkingPremium = true;
   bool _isPremium = false;
+  bool _loadingProfile = true;
+  String? _avatarUrl;
+  String? _pregnancyStage;
+  DateTime? _expectedDeliveryDate;
+
+  // Linked Caregiver: invitation is managed by Supabase RPC, not client writes.
+  Timer? _caregiverTimer;
+  bool _loadingCaregiver = false;
+  bool _generatingCode = false;
+  bool _caregiverLoadFailed = false;
+  String? _caregiverCode;
+  DateTime? _caregiverExpiresAt;
+  String? _caregiverName;
+  String? _caregiverStatus;
+  DateTime _countdownNow = DateTime.now();
 
   User? get _user => Supabase.instance.client.auth.currentUser;
   @override
@@ -30,6 +49,20 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
     super.initState();
     _isPremium = widget.isPremium;
     _refreshPremiumStatus();
+    _loadProfileData();
+    _loadCaregiverLink();
+    _caregiverTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_caregiverExpiresAt != null) {
+        setState(() => _countdownNow = DateTime.now());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _caregiverTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _refreshPremiumStatus() async {
@@ -41,6 +74,10 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
       if (!mounted) return;
       setState(() => _isPremium = active);
       debugPrint('[PregnantProfile] Premium active: $active');
+      if (active) {
+        // Reload server-owned invitation when Premium is confirmed.
+        await _loadCaregiverLink();
+      }
     } catch (error, stackTrace) {
       debugPrint('[PregnantProfile] Premium status check failed: $error');
       debugPrintStack(
@@ -50,6 +87,91 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
     } finally {
       if (mounted) setState(() => _checkingPremium = false);
     }
+  }
+
+  Future<void> _loadProfileData() async {
+    final user = _user;
+    if (user == null) {
+      if (mounted) setState(() => _loadingProfile = false);
+      return;
+    }
+
+    try {
+      debugPrint('[PregnantProfile] Loading profile information.');
+      final supabase = Supabase.instance.client;
+
+      final account = await supabase
+          .from('user_accounts')
+          .select('avatar_url')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+      final pregnancy = await supabase
+          .from('pregnancy_profiles')
+          .select('pregnancy_stage, expected_delivery_date')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+      DateTime? dueDate;
+      final dueValue = pregnancy?['expected_delivery_date']?.toString();
+      if (dueValue != null && dueValue.isNotEmpty) {
+        dueDate = DateTime.tryParse(dueValue);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _avatarUrl = account?['avatar_url']?.toString().trim();
+        _pregnancyStage = pregnancy?['pregnancy_stage']?.toString().trim();
+        _expectedDeliveryDate = dueDate;
+        _loadingProfile = false;
+      });
+    } catch (error, stackTrace) {
+      debugPrint('[PregnantProfile] Profile information load failed: $error');
+      debugPrintStack(
+        label: '[PregnantProfile] Profile load stack trace',
+        stackTrace: stackTrace,
+      );
+      if (mounted) setState(() => _loadingProfile = false);
+    }
+  }
+
+  String get _formattedPregnancyStage {
+    final currentWeek = _pregnancyWeek;
+    if (currentWeek != null) {
+      if (currentWeek < 14) return 'First Trimester';
+      if (currentWeek < 28) return 'Second Trimester';
+      return 'Third Trimester';
+    }
+    final raw = _pregnancyStage?.trim();
+    if (raw == null || raw.isEmpty) return 'Pregnancy';
+
+    final normalized = raw.toLowerCase().replaceAll('_', ' ').trim();
+    if (normalized.contains('first')) return 'First Trimester';
+    if (normalized.contains('second')) return 'Second Trimester';
+    if (normalized.contains('third')) return 'Third Trimester';
+
+    return normalized
+        .split(RegExp(r'\\s+'))
+        .where((word) => word.isNotEmpty)
+        .map((word) => '${word[0].toUpperCase()}${word.substring(1)}')
+        .join(' ');
+  }
+
+  int? get _pregnancyWeek {
+    final dueDate = _expectedDeliveryDate;
+    if (dueDate == null) return null;
+
+    final today = DateUtils.dateOnly(DateTime.now());
+    final due = DateUtils.dateOnly(dueDate);
+    final daysUntilDue = due.difference(today).inDays;
+    final gestationalDays = 280 - daysUntilDue;
+    return (gestationalDays ~/ 7).clamp(0, 42).toInt();
+  }
+
+  String get _pregnancySummary {
+    final week = _pregnancyWeek;
+    if (week == null) return _formattedPregnancyStage;
+    return 'Week $week • $_formattedPregnancyStage';
   }
 
   String get _displayName {
@@ -69,9 +191,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    MomEaseSnackBar.showInfo(context, message: message);
   }
 
   void _openPage(Widget page) {
@@ -280,7 +400,11 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
       );
     } catch (error) {
       debugPrint('[PregnantProfile] Logout failed: $error');
-      _showMessage('Unable to log out. Please try again.');
+      if (mounted)
+        MomEaseSnackBar.showError(
+          context,
+          message: 'Unable to log out. Please try again.',
+        );
     } finally {
       if (mounted) {
         setState(() => _loggingOut = false);
@@ -324,16 +448,15 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                             _buildQuickLinks(),
                             const SizedBox(height: 26),
                             _buildSectionHeading(),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 8),
                             _buildCaregiverCard(),
                             const SizedBox(height: 26),
                             if (_checkingPremium)
                               _buildPremiumChecking()
-                            else if (_isPremium)
-                              _buildPremiumActive()
-                            else
+                            else if (!_isPremium)
                               _buildPremiumCard(),
-                            const SizedBox(height: 26),
+                            if (_checkingPremium || !_isPremium)
+                              const SizedBox(height: 26),
                             _buildSettings(),
                             const SizedBox(height: 22),
                             _buildLogoutButton(),
@@ -387,47 +510,115 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
   // USER INFORMATION
   // ==========================================================
   Widget _buildIdentity() {
-    return Row(
-      children: [
-        Container(
-          width: 68,
-          height: 68,
-          decoration: const BoxDecoration(
-            color: Color(0xFFFCE4F0),
-            shape: BoxShape.circle,
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3F8),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFF9E3EE)),
+        boxShadow: [
+          BoxShadow(
+            color: _pink.withValues(alpha: 0.045),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
-          child: const Icon(Icons.person_rounded, color: _pink, size: 36),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _navy,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                _user?.email ?? 'No email available',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _grey,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 82,
+            height: 82,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFFF7BFD9), width: 2),
+            ),
+            child: ClipOval(
+              child: _avatarUrl != null && _avatarUrl!.isNotEmpty
+                  ? Image.network(
+                      _avatarUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _avatarFallback(),
+                    )
+                  : _avatarFallback(),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _navy,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  _loadingProfile
+                      ? 'Loading pregnancy details...'
+                      : _pregnancySummary,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _grey,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+                if (_isPremium) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFCE4F0),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.workspace_premium_rounded,
+                          color: _pink,
+                          size: 15,
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'Premium Member',
+                          style: TextStyle(
+                            color: _pink,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _avatarFallback() {
+    return Container(
+      color: const Color(0xFFFCE4F0),
+      alignment: Alignment.center,
+      child: const Icon(Icons.person_rounded, color: _pink, size: 40),
     );
   }
 
@@ -487,49 +678,61 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: SizedBox(
-          height: 120,
-          child: Stack(
-            children: [
-              if (locked)
-                const Positioned(
-                  top: 12,
-                  right: 12,
-                  child: Icon(
-                    Icons.lock_rounded,
-                    color: Color(0xFF89838D),
-                    size: 18,
-                  ),
+          height: 65,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color: locked ? const Color(0xFF89838D) : foreground,
+                  size: 22,
                 ),
-              Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, color: foreground, size: 30),
-                    const SizedBox(height: 12),
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: locked ? const Color(0xFF77717A) : _navy,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (locked) ...[
-                      const SizedBox(height: 5),
-                      const Text(
-                        'PREMIUM ONLY',
+
+                const SizedBox(width: 8),
+
+                Flexible(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Color(0xFF89838D),
-                          fontSize: 8,
-                          fontWeight: FontWeight.w700,
+                          color: locked ? const Color(0xFF77717A) : _navy,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
+
+                      if (locked) ...[
+                        const SizedBox(height: 3),
+                        const Text(
+                          'PREMIUM ONLY',
+                          style: TextStyle(
+                            color: Color(0xFF89838D),
+                            fontSize: 8,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+
+                if (locked) ...[
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.lock_outline_rounded,
+                    color: Color(0xFF89838D),
+                    size: 14,
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -537,8 +740,172 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
   }
 
   // ==========================================================
-  // LINKED CAREGIVER
+  // LINKED CAREGIVER - PHASE 1: PREMIUM MOTHER INVITATION
   // ==========================================================
+  // The RPC enforces Premium and one-caregiver rules in PostgreSQL.
+  // Never log the actual six-digit linking code.
+
+  Map<String, dynamic>? _firstRpcRow(dynamic response) {
+    if (response is List) {
+      if (response.isEmpty) return null;
+      final first = response.first;
+      if (first is Map) return Map<String, dynamic>.from(first);
+    }
+    if (response is Map) return Map<String, dynamic>.from(response);
+    return null;
+  }
+
+  Future<void> _loadCaregiverLink() async {
+    if (_loadingCaregiver || _generatingCode) return;
+    if (Supabase.instance.client.auth.currentUser == null) return;
+    if (!mounted) return;
+    setState(() {
+      _loadingCaregiver = true;
+      _caregiverLoadFailed = false;
+    });
+    try {
+      debugPrint('[CaregiverLink] STEP 1: Reading own link via RPC.');
+      final response = await Supabase.instance.client
+          .rpc('get_my_caregiver_link')
+          .timeout(const Duration(seconds: 20));
+      final row = _firstRpcRow(response);
+      if (!mounted) return;
+      setState(() {
+        _caregiverStatus = row?['link_status']?.toString();
+        _caregiverName = row?['caregiver_name']?.toString();
+        _caregiverCode = row?['linking_code']?.toString();
+        _caregiverExpiresAt = DateTime.tryParse(
+          row?['code_expires_at']?.toString() ?? '',
+        )?.toLocal();
+        _countdownNow = DateTime.now();
+        _caregiverLoadFailed = false;
+      });
+      debugPrint('[CaregiverLink] STEP 1: Link state loaded.');
+    } catch (error, stackTrace) {
+      debugPrint('[CaregiverLink] STEP 1 failed: $error');
+      debugPrintStack(
+        label: '[CaregiverLink] Load link stack trace',
+        stackTrace: stackTrace,
+      );
+      if (mounted) setState(() => _caregiverLoadFailed = true);
+    } finally {
+      if (mounted) setState(() => _loadingCaregiver = false);
+    }
+  }
+
+  Duration get _remainingCaregiverTime {
+    final expiresAt = _caregiverExpiresAt;
+    if (expiresAt == null) return Duration.zero;
+    final remaining = expiresAt.difference(_countdownNow);
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  bool get _hasValidCaregiverCode =>
+      _caregiverStatus == 'pending' &&
+      _caregiverCode != null &&
+      _caregiverCode!.length == 6 &&
+      _remainingCaregiverTime > Duration.zero;
+
+  String get _caregiverCountdown {
+    final seconds = _remainingCaregiverTime.inSeconds;
+    final minutesPart = (seconds ~/ 60).toString().padLeft(2, '0');
+    final secondsPart = (seconds % 60).toString().padLeft(2, '0');
+    return '$minutesPart:$secondsPart';
+  }
+
+  Future<void> _generateCaregiverCode({bool regenerate = false}) async {
+    if (_generatingCode || _loadingCaregiver || _checkingPremium) return;
+    if (!_isPremium) {
+      _showPremium();
+      return;
+    }
+    if (_caregiverStatus == 'active') {
+      MomEaseSnackBar.showInfo(
+        context,
+        message: 'You already have a linked caregiver.',
+      );
+      return;
+    }
+    if (regenerate) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Regenerate invitation code?'),
+          content: const Text(
+            'Your previous code will stop working immediately.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Regenerate'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    setState(() => _generatingCode = true);
+    try {
+      debugPrint('[CaregiverLink] STEP 2: Requesting secure code from RPC.');
+      final response = await Supabase.instance.client
+          .rpc('generate_caregiver_code')
+          .timeout(const Duration(seconds: 20));
+      final row = _firstRpcRow(response);
+      final code = row?['linking_code']?.toString();
+      final expiry = DateTime.tryParse(
+        row?['code_expires_at']?.toString() ?? '',
+      )?.toLocal();
+      if (code == null ||
+          !RegExp(r'^\d{6}$').hasMatch(code) ||
+          expiry == null) {
+        throw StateError('Invalid code or expiry returned by the server.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _caregiverStatus = 'pending';
+        _caregiverCode = code;
+        _caregiverExpiresAt = expiry;
+        _caregiverName = null;
+        _caregiverLoadFailed = false;
+        _countdownNow = DateTime.now();
+      });
+      debugPrint('[CaregiverLink] STEP 2: Code generated successfully.');
+      MomEaseSnackBar.showSuccess(
+        context,
+        message: 'Invitation code generated. Valid for 15 minutes.',
+      );
+    } catch (error, stackTrace) {
+      debugPrint('[CaregiverLink] STEP 2 failed: $error');
+      debugPrintStack(
+        label: '[CaregiverLink] Generate code stack trace',
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        MomEaseSnackBar.showError(
+          context,
+          message:
+              'Unable to generate code. Please check your connection and try again.',
+        );
+      }
+      // A request might have succeeded despite a network timeout.
+      // Reload from Supabase after the busy flag is cleared.
+    } finally {
+      if (mounted) setState(() => _generatingCode = false);
+    }
+  }
+
+  Future<void> _copyCaregiverCode() async {
+    if (!_hasValidCaregiverCode) return;
+    await Clipboard.setData(ClipboardData(text: _caregiverCode!));
+    if (!mounted) return;
+    debugPrint('[CaregiverLink] Invitation copied to clipboard.');
+    MomEaseSnackBar.showSuccess(context, message: 'Invitation code copied.');
+  }
+
   Widget _buildSectionHeading() {
     return Row(
       children: [
@@ -552,7 +919,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
             ),
           ),
         ),
-        if (!_isPremium)
+        if (!_checkingPremium && !_isPremium)
           const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -573,28 +940,88 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
   }
 
   Widget _buildCaregiverCard() {
-    return Material(
-      color: _isPremium
-          ? const Color(0xFFF8EDF5)
-          : const Color(0xFFF0EEF1),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
+    if (_checkingPremium || _loadingCaregiver) {
+      return Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8EDF5),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2, color: _pink),
+            ),
+            SizedBox(width: 12),
+            Expanded(child: Text('Checking caregiver status...')),
+          ],
+        ),
+      );
+    }
+
+    if (!_isPremium) {
+      return Material(
+        color: const Color(0xFFF0EEF1),
         borderRadius: BorderRadius.circular(14),
-        onTap: _isPremium
-            ? () => _showMessage('Caregiver linking is not connected yet.')
-            : _showPremium,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
+        child: InkWell(
+          onTap: _showPremium,
+          borderRadius: BorderRadius.circular(14),
+          child: const Padding(
+            padding: EdgeInsets.all(16),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: Colors.white,
+                  child: Icon(Icons.people_outline_rounded, color: _grey),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'No Caregiver Linked',
+                        style: TextStyle(
+                          color: _navy,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(height: 5),
+                      Text(
+                        'Upgrade to connect a caregiver',
+                        style: TextStyle(color: _grey, fontSize: 10),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.lock_outline_rounded, color: _grey),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8EDF5),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFF2DAE7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
               const CircleAvatar(
                 backgroundColor: Colors.white,
-                radius: 23,
-                child: Icon(
-                  Icons.people_outline_rounded,
-                  color: _grey,
-                  size: 24,
-                ),
+                radius: 22,
+                child: Icon(Icons.people_outline_rounded, color: _pink),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -602,35 +1029,166 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'No Caregiver Linked',
-                      style: TextStyle(
-                        color: _isPremium
-                            ? _navy
-                            : const Color(0xFF77717A),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                      _caregiverStatus == 'active'
+                          ? 'Caregiver Linked'
+                          : _hasValidCaregiverCode
+                          ? 'Invitation Ready'
+                          : _caregiverStatus == 'pending' &&
+                                _caregiverName != null
+                          ? 'Caregiver Registration Pending'
+                          : 'No Caregiver Linked',
+                      style: const TextStyle(
+                        color: _navy,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Text(
-                      _isPremium
-                          ? 'Tap to manage your caregiver'
-                          : 'Upgrade to connect a caregiver',
-                      style: const TextStyle(color: _grey, fontSize: 10),
+                      _caregiverStatus == 'active'
+                          ? (_caregiverName ?? 'Your caregiver is connected.')
+                          : _hasValidCaregiverCode
+                          ? 'Share this code with one trusted caregiver.'
+                          : 'Invite one husband or family member.',
+                      style: const TextStyle(color: _grey, fontSize: 11),
                     ),
                   ],
                 ),
               ),
-              Icon(
-                _isPremium
-                    ? Icons.chevron_right_rounded
-                    : Icons.lock_outline_rounded,
-                color: _grey,
-                size: 22,
+              IconButton(
+                tooltip: 'Refresh caregiver status',
+                onPressed: _generatingCode ? null : _loadCaregiverLink,
+                icon: const Icon(Icons.refresh_rounded, color: _pink),
               ),
             ],
           ),
-        ),
+          if (_caregiverLoadFailed) ...[
+            const SizedBox(height: 14),
+            const Text(
+              'Could not check invitation status. Try again.',
+              style: TextStyle(color: Colors.redAccent, fontSize: 11),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _loadCaregiverLink,
+              child: const Text('Retry'),
+            ),
+          ] else if (_hasValidCaregiverCode) ...[
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  const Text(
+                    'YOUR 6-DIGIT CODE',
+                    style: TextStyle(
+                      color: _grey,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  SelectableText(
+                    _caregiverCode!,
+                    style: const TextStyle(
+                      color: _navy,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 7,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    'Expires in $_caregiverCountdown',
+                    style: const TextStyle(
+                      color: _pink,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _copyCaregiverCode,
+                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    label: const Text('Copy Code'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _generatingCode
+                        ? null
+                        : () => _generateCaregiverCode(regenerate: true),
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('Regenerate'),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (_caregiverStatus == 'active') ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Your caregiver connection is active.',
+              style: TextStyle(color: _grey, fontSize: 11),
+            ),
+          ] else if (_caregiverStatus == 'pending' &&
+              _caregiverName != null) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Waiting for caregiver registration verification.',
+              style: TextStyle(color: _grey, fontSize: 11),
+            ),
+          ] else ...[
+            const SizedBox(height: 14),
+            if (_caregiverStatus == 'pending')
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: Text(
+                  'The previous invitation has expired.',
+                  style: TextStyle(color: _grey, fontSize: 11),
+                ),
+              ),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _generatingCode
+                    ? null
+                    : () => _generateCaregiverCode(),
+                icon: _generatingCode
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Icon(Icons.add_link_rounded),
+                label: Text(
+                  _generatingCode ? 'Generating...' : 'Generate Code',
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _pink,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -648,6 +1206,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
     if (!mounted) return;
     debugPrint('[PregnantProfile] Refreshing Premium status after return.');
     await _refreshPremiumStatus();
+    await _loadCaregiverLink();
   }
 
   Widget _buildPremiumCard() {
@@ -841,10 +1400,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
           SizedBox(
             width: 22,
             height: 22,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.2,
-              color: _purple,
-            ),
+            child: CircularProgressIndicator(strokeWidth: 2.2, color: _purple),
           ),
           SizedBox(width: 12),
           Expanded(
@@ -862,76 +1418,65 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
     );
   }
 
-  Widget _buildPremiumActive() {
+  // ==========================================================
+  // SETTINGS - NO GREY OUTER CONTAINER
+  // ==========================================================
+  Widget _buildSettings() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1E3FA),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.workspace_premium_rounded, color: _purple, size: 28),
-          SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'MomEase Premium Active',
-              style: TextStyle(
-                color: _navy,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFF1EDF0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
-          Icon(Icons.check_circle_rounded, color: Color(0xFF3BB54A)),
+        ],
+      ),
+      child: Column(
+        children: [
+          _buildSettingTile(
+            title: 'Personal Information',
+            icon: Icons.person_outline_rounded,
+            onTap: _openPersonalInformation,
+          ),
+          _buildSettingTile(
+            title: 'Account Security',
+            icon: Icons.shield_outlined,
+            onTap: () => _openPage(const _AccountSecurityPage()),
+          ),
+          _buildSettingTile(
+            title: 'Notification Settings',
+            icon: Icons.notifications_none_rounded,
+            onTap: () => _openPage(const _NotificationSettingsPage()),
+          ),
+          _buildSettingTile(
+            title: 'Help & Support',
+            icon: Icons.help_outline_rounded,
+            onTap: () => _openPage(const _HelpSupportPage()),
+            last: true,
+          ),
         ],
       ),
     );
   }
 
-  // ==========================================================
-  // SETTINGS - NO GREY OUTER CONTAINER
-  // ==========================================================
-  Widget _buildSettings() {
-    return Column(
-      children: [
-        _buildSettingTile(
-          title: 'Personal Information',
-          icon: Icons.person_outline_rounded,
-          onTap: () {
-            _openPage(
-              _PersonalInfoPage(
-                name: _displayName,
-                email: _user?.email ?? 'Not available',
-              ),
-            );
-          },
+  Future<void> _openPersonalInformation() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _PersonalInfoPage(
+          name: _displayName,
+          email: _user?.email ?? 'Not available',
+          avatarUrl: _avatarUrl,
         ),
-        _buildSettingTile(
-          title: 'Account Security',
-          icon: Icons.shield_outlined,
-          onTap: () {
-            _openPage(const _AccountSecurityPage());
-          },
-        ),
-        _buildSettingTile(
-          title: 'Notification Settings',
-          icon: Icons.notifications_none_rounded,
-          onTap: () {
-            _openPage(const _NotificationSettingsPage());
-          },
-        ),
-        _buildSettingTile(
-          title: 'Help & Support',
-          icon: Icons.help_outline_rounded,
-          onTap: () {
-            _openPage(const _HelpSupportPage());
-          },
-          last: true,
-        ),
-      ],
+      ),
     );
+    if (!mounted) return;
+    await _loadProfileData();
   }
 
   Widget _buildSettingTile({
@@ -943,33 +1488,34 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
     return Column(
       children: [
         Material(
-          color: Colors.white,
+          color: Colors.transparent,
           child: InkWell(
+            borderRadius: BorderRadius.circular(14),
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 15),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 13),
               child: Row(
                 children: [
                   CircleAvatar(
-                    radius: 23,
+                    radius: 21,
                     backgroundColor: const Color(0xFFFCE4F0),
-                    child: Icon(icon, color: _pink, size: 23),
+                    child: Icon(icon, color: _pink, size: 21),
                   ),
-                  const SizedBox(width: 15),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Text(
                       title,
                       style: const TextStyle(
                         color: _navy,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ),
                   const Icon(
                     Icons.chevron_right_rounded,
                     color: _grey,
-                    size: 24,
+                    size: 23,
                   ),
                 ],
               ),
@@ -977,7 +1523,12 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
           ),
         ),
         if (!last)
-          const Divider(color: Color(0xFFF3F0F3), height: 1, thickness: 1),
+          const Divider(
+            color: Color(0xFFF3F0F3),
+            height: 1,
+            thickness: 1,
+            indent: 56,
+          ),
       ],
     );
   }
@@ -1016,12 +1567,16 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
 
   // ==========================================================
   // BOTTOM NAVIGATION
+  // Matches PregnantHomeScreen dimensions and styling
   // ==========================================================
+
   Widget _buildBottomNavigation() {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        border: const Border(top: BorderSide(color: Color(0xFFF2EFF2))),
+        border: const Border(
+          top: BorderSide(color: Color(0xFFF2EFF2), width: 1),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.035),
@@ -1033,61 +1588,113 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 70,
+          height: 65,
           child: Row(
             children: [
-              _buildNavItem(
-                Icons.explore_outlined,
-                'Explore',
-                () => _showMessage('Explore page is not connected yet.'),
-              ),
-              _buildNavItem(
-                Icons.chat_bubble_outline_rounded,
-                'Chat',
-                () => _showMessage('Chat page is not connected yet.'),
-              ),
-              _buildNavItem(Icons.home_rounded, 'Home', _goHome),
-              _buildNavItem(
-                Icons.calendar_month_outlined,
-                'Appts',
-                () => _showMessage('Appointments page is not connected yet.'),
+              Expanded(
+                child: _buildNavItem(
+                  icon: Icons.explore_outlined,
+                  label: 'Explore',
+                  onTap: () =>
+                      _showMessage('Explore page is not connected yet.'),
+                ),
               ),
               Expanded(
-                child: Center(
-                  child: Container(
-                    width: 62,
-                    height: 50,
-                    decoration: BoxDecoration(
-                      color: _pink,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _pink.withValues(alpha: 0.20),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.person_rounded,
-                          color: Colors.white,
-                          size: 23,
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Profile',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 8,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                child: _buildNavItem(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  label: 'Chat',
+                  onTap: () => _showMessage('Chat page is not connected yet.'),
+                ),
+              ),
+              Expanded(
+                child: _buildNavItem(
+                  icon: Icons.home_rounded,
+                  label: 'Home',
+                  onTap: _goHome,
+                ),
+              ),
+              Expanded(
+                child: _buildNavItem(
+                  icon: Icons.calendar_month_outlined,
+                  label: 'Appts',
+                  onTap: () =>
+                      _showMessage('Appointments page is not connected yet.'),
+                ),
+              ),
+              Expanded(child: _buildSelectedProfileNavItem()),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // UNSELECTED NAV ITEM
+  // ==========================================================
+
+  Widget _buildNavItem({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: double.infinity,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 19, color: const Color(0xFF5C505A)),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF5C505A),
+                fontSize: 8.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // SELECTED PROFILE NAV ITEM
+  // Same design as selected Home button
+  // ==========================================================
+
+  Widget _buildSelectedProfileNavItem() {
+    return SizedBox(
+      height: double.infinity,
+      child: Center(
+        child: Container(
+          width: 51,
+          height: 42,
+          decoration: BoxDecoration(
+            color: const Color(0xFFD91C78),
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFFD91C78).withValues(alpha: 0.20),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.person_rounded, color: Colors.white, size: 19),
+              SizedBox(height: 1),
+              Text(
+                'Profile',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -1097,28 +1704,6 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
     );
   }
 
-  Widget _buildNavItem(IconData icon, String label, VoidCallback onTap) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 23, color: const Color(0xFF5C505A)),
-            const SizedBox(height: 5),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Color(0xFF5C505A),
-                fontSize: 8,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 // ============================================================
@@ -1132,16 +1717,34 @@ class _ProfileSubpage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
+
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF17214A),
         elevation: 0,
         centerTitle: true,
+
+        automaticallyImplyLeading: false,
+
+        leading: IconButton(
+          onPressed: () {
+            debugPrint('[ProfileSubpage] Back button pressed.');
+            Navigator.of(context).pop();
+          },
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: Color(0xFF17214A),
+            size: 22,
+          ),
+          tooltip: 'Back',
+        ),
+
         title: Text(
           title,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
       ),
+
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -1160,59 +1763,854 @@ class _ProfileSubpage extends StatelessWidget {
 // ============================================================
 // PERSONAL INFORMATION
 // ============================================================
-class _PersonalInfoPage extends StatelessWidget {
-  const _PersonalInfoPage({required this.name, required this.email});
+class _PersonalInfoPage extends StatefulWidget {
+  const _PersonalInfoPage({
+    required this.name,
+    required this.email,
+    required this.avatarUrl,
+  });
+
   final String name;
   final String email;
+  final String? avatarUrl;
+
   @override
-  Widget build(BuildContext context) {
-    return _ProfileSubpage(
-      title: 'Personal Information',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _readOnlyField('Display Name', name),
-          const SizedBox(height: 18),
-          _readOnlyField('Email Address', email),
-          const SizedBox(height: 22),
-          const Text(
-            'Information shown is from your signed-in account. '
-            'Editing personal details will be available '
-            'after the profile database is connected.',
-            style: TextStyle(
-              color: Color(0xFF8B8793),
-              fontSize: 10,
-              height: 1.5,
+  State<_PersonalInfoPage> createState() => _PersonalInfoPageState();
+}
+
+class _PersonalInfoPageState extends State<_PersonalInfoPage> {
+  static const Color _navy = Color(0xFF17214A);
+  static const Color _pink = Color(0xFFD91C78);
+  static const Color _grey = Color(0xFF8B8793);
+  static const Color _line = Color(0xFFE9E2E7);
+
+  final ImagePicker _picker = ImagePicker();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  bool _loading = true;
+  bool _saving = false;
+  bool _uploading = false;
+  String? _avatarUrl;
+  String _name = '';
+  String _email = '';
+  String? _loadError;
+  DateTime? _selectedDueDate;
+  bool _dateValidationError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = widget.name;
+    _email = widget.email;
+    _avatarUrl = widget.avatarUrl;
+    _loadPersonalInformation();
+  }
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    _addressController.dispose();
+    super.dispose();
+  }
+
+  void _message(String text, {bool success = false}) {
+    if (!mounted) return;
+    if (success) {
+      MomEaseSnackBar.showSuccess(context, message: text);
+    } else {
+      MomEaseSnackBar.showError(context, message: text);
+    }
+  }
+
+  Future<void> _loadPersonalInformation() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Please sign in again to view your information.';
+        _loading = false;
+      });
+      debugPrint('[PersonalInfo] Load stopped: no authenticated user.');
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
+
+    try {
+      debugPrint('[PersonalInfo] STEP 1: Reading account from Supabase.');
+      final account = await Supabase.instance.client
+          .from('user_accounts')
+          .select('full_name, email, phone_number, address, avatar_url')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+      if (!mounted) return;
+      if (account == null) {
+        debugPrint('[PersonalInfo] STEP 1 failed: account record unavailable.');
+        setState(() {
+          _loadError = 'Your account details could not be found.';
+          _loading = false;
+        });
+        return;
+      }
+
+      debugPrint('[PersonalInfo] STEP 2: Reading pregnancy profile.');
+      final pregnancy = await Supabase.instance.client
+          .from('pregnancy_profiles')
+          .select('expected_delivery_date')
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (pregnancy == null) {
+        throw StateError('Pregnancy profile is missing or not readable.');
+      }
+      final dueDateText = pregnancy['expected_delivery_date']?.toString();
+      final parsedDueDate = dueDateText == null
+          ? null
+          : DateTime.tryParse(dueDateText);
+
+      if (!mounted) return;
+      setState(() {
+        _selectedDueDate = parsedDueDate;
+        final fullName = account['full_name']?.toString().trim() ?? '';
+        _name = fullName.isNotEmpty ? fullName : widget.name;
+        // Authentication is the source of truth for login email.
+        _email = user.email ?? account['email']?.toString() ?? widget.email;
+        _phoneController.text = account['phone_number']?.toString() ?? '';
+        _addressController.text = account['address']?.toString() ?? '';
+        _avatarUrl = account['avatar_url']?.toString() ?? widget.avatarUrl;
+        _loading = false;
+      });
+      debugPrint(
+        '[PersonalInfo] STEP 2: Account and pregnancy information loaded.',
+      );
+    } catch (error, stackTrace) {
+      debugPrint('[PersonalInfo] Load failed: $error');
+      debugPrintStack(
+        label: '[PersonalInfo] Load stack trace',
+        stackTrace: stackTrace,
+      );
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Unable to load your details. Please try again.';
+        _loading = false;
+      });
+    }
+  }
+
+  // Expected delivery date is an estimate; a typical pregnancy lasts
+  // about 280 days (40 weeks), counting from the last menstrual period.
+  int? get _estimatedWeek {
+    final dueDate = _selectedDueDate;
+    if (dueDate == null) return null;
+    final today = DateTime.now();
+    final todayUtc = DateTime.utc(today.year, today.month, today.day);
+    final dueUtc = DateTime.utc(dueDate.year, dueDate.month, dueDate.day);
+    final daysPregnant = 280 - dueUtc.difference(todayUtc).inDays;
+    if (daysPregnant < 0 || daysPregnant > 294) return null;
+    return daysPregnant ~/ 7;
+  }
+
+  String? get _estimatedTrimesterValue {
+    final week = _estimatedWeek;
+    if (week == null) return null;
+    if (week < 14) return 'first_trimester';
+    if (week < 28) return 'second_trimester';
+    return 'third_trimester';
+  }
+
+  String get _estimatedTrimesterLabel {
+    switch (_estimatedTrimesterValue) {
+      case 'first_trimester':
+        return 'First Trimester';
+      case 'second_trimester':
+        return 'Second Trimester';
+      case 'third_trimester':
+        return 'Third Trimester';
+      default:
+        return 'Not calculated';
+    }
+  }
+
+  String _formatDate(DateTime date) {
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    return '$day/$month/${date.year}';
+  }
+
+  String _databaseDate(DateTime date) {
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
+  }
+
+  Future<void> _selectDueDate() async {
+    if (_loading || _saving || _uploading) return;
+    final today = DateUtils.dateOnly(DateTime.now());
+    // Keep the selector close to a medically plausible estimated due date.
+    final firstDate = today.subtract(const Duration(days: 14));
+    final lastDate = today.add(const Duration(days: 280));
+    final selected = _selectedDueDate;
+    final initial =
+        selected != null &&
+            !selected.isBefore(firstDate) &&
+            !selected.isAfter(lastDate)
+        ? selected
+        : today.add(const Duration(days: 140));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: firstDate,
+      lastDate: lastDate,
+      helpText: 'EXPECTED DELIVERY DATE',
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: _pink,
+            onPrimary: Colors.white,
+            onSurface: _navy,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDueDate = DateUtils.dateOnly(picked);
+      _dateValidationError = false;
+    });
+    debugPrint('[PersonalInfo] Expected delivery date selected.');
+  }
+
+  Widget _pregnancyDateField() {
+    final dueDate = _selectedDueDate;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Expected Delivery Date',
+          style: TextStyle(
+            color: _navy,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 9),
+        InkWell(
+          onTap: (_saving || _uploading) ? null : _selectDueDate,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(
+                color: _dateValidationError ? Colors.redAccent : _line,
+              ),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.calendar_month_outlined,
+                  color: _grey,
+                  size: 20,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    dueDate == null
+                        ? 'Choose your expected delivery date'
+                        : _formatDate(dueDate),
+                    style: TextStyle(
+                      color: dueDate == null ? _grey : _navy,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const Icon(
+                  Icons.edit_calendar_outlined,
+                  color: _pink,
+                  size: 20,
+                ),
+              ],
             ),
           ),
+        ),
+        if (_dateValidationError) ...[
+          const SizedBox(height: 7),
+          const Text(
+            'Please select a valid expected delivery date.',
+            style: TextStyle(color: Colors.redAccent, fontSize: 11),
+          ),
         ],
-      ),
+        if (dueDate != null && _estimatedWeek != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF1F7),
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.favorite_outline_rounded,
+                  color: _pink,
+                  size: 24,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Week ${_estimatedWeek ?? 0}',
+                        style: const TextStyle(
+                          color: _navy,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        _estimatedTrimesterLabel,
+                        style: const TextStyle(
+                          color: _pink,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'Estimated from your due date (40-week pregnancy). '
+            'Your healthcare provider can confirm your pregnancy week.',
+            style: TextStyle(color: _grey, fontSize: 11, height: 1.4),
+          ),
+        ],
+      ],
     );
   }
 
-  Widget _readOnlyField(String label, String value) {
+  Future<void> _savePersonalInformation() async {
+    if (_loading || _saving || _uploading) return;
+    final fieldsValid = _formKey.currentState?.validate() ?? false;
+    final dueDate = _selectedDueDate;
+    final dateValid = dueDate != null && _estimatedWeek != null;
+    setState(() => _dateValidationError = !dateValid);
+    if (!fieldsValid || !dateValid) {
+      debugPrint(
+        '[PersonalInfo] Validation failed: fields=$fieldsValid date=$dateValid',
+      );
+      _message(
+        !dateValid
+            ? 'Please choose a valid expected delivery date (estimated Week 0–42).'
+            : 'Please correct the highlighted fields.',
+      );
+      return;
+    }
+
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      _message('Your session has expired. Please sign in again.');
+      return;
+    }
+
+    final phone = _phoneController.text.trim();
+    final address = _addressController.text.trim();
+    setState(() => _saving = true);
+
+    try {
+      debugPrint('[PersonalInfo] STEP 3: Updating pregnancy information.');
+      final pregnancySaved = await Supabase.instance.client
+          .from('pregnancy_profiles')
+          .update({
+            'expected_delivery_date': _databaseDate(dueDate),
+            'pregnancy_stage': _estimatedTrimesterValue,
+          })
+          .eq('user_id', user.id)
+          .select('expected_delivery_date, pregnancy_stage')
+          .maybeSingle();
+      if (pregnancySaved == null ||
+          pregnancySaved['expected_delivery_date']?.toString() !=
+              _databaseDate(dueDate) ||
+          pregnancySaved['pregnancy_stage']?.toString() !=
+              _estimatedTrimesterValue) {
+        throw StateError(
+          'Pregnancy details were not confirmed by the database.',
+        );
+      }
+      debugPrint('[PersonalInfo] STEP 4: Pregnancy details confirmed.');
+
+      debugPrint('[PersonalInfo] STEP 5: Updating phone and address.');
+      final updated = await Supabase.instance.client
+          .from('user_accounts')
+          .update({
+            'phone_number': phone.isEmpty ? null : phone,
+            'address': address.isEmpty ? null : address,
+          })
+          .eq('user_id', user.id)
+          .select('phone_number, address')
+          .maybeSingle();
+      if (updated == null ||
+          (updated['phone_number']?.toString() ?? '') != phone ||
+          (updated['address']?.toString() ?? '') != address) {
+        throw StateError('Contact details were not confirmed by the database.');
+      }
+      debugPrint('[PersonalInfo] STEP 6: Both database updates confirmed.');
+
+      if (!mounted) return;
+      _phoneController.text = updated['phone_number']?.toString() ?? '';
+      _addressController.text = updated['address']?.toString() ?? '';
+      debugPrint('[PersonalInfo] STEP 6: Database confirmed saved details.');
+      _message('Personal information updated successfully.', success: true);
+    } catch (error, stackTrace) {
+      debugPrint('[PersonalInfo] Save failed: $error');
+      debugPrintStack(
+        label: '[PersonalInfo] Save stack trace',
+        stackTrace: stackTrace,
+      );
+      _message(
+        'Unable to save all changes. Please try again; some details may already be saved.',
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _changePhoto() async {
+    if (_uploading || _saving || _loading) return;
+
+    try {
+      final image = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 88,
+        maxWidth: 1400,
+      );
+      if (image == null) {
+        debugPrint('[PersonalInfo] Photo selection cancelled.');
+        return;
+      }
+
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) {
+        _message('Please sign in again before changing your photo.');
+        return;
+      }
+
+      setState(() => _uploading = true);
+      debugPrint('[PersonalInfo] STEP 5: Uploading profile avatar.');
+
+      final bytes = await image.readAsBytes();
+      final extension = _safeImageExtension(image.name);
+      final contentType = _contentTypeForExtension(extension);
+      final path = '${user.id}/avatar.$extension';
+      final storage = Supabase.instance.client.storage.from('profile-avatars');
+
+      await storage.uploadBinary(
+        path,
+        bytes,
+        fileOptions: FileOptions(
+          upsert: true,
+          contentType: contentType,
+          cacheControl: '3600',
+        ),
+      );
+
+      final publicUrl = storage.getPublicUrl(path);
+      final refreshedUrl =
+          '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
+
+      final savedAccount = await Supabase.instance.client
+          .from('user_accounts')
+          .update({'avatar_url': refreshedUrl})
+          .eq('user_id', user.id)
+          .select('avatar_url')
+          .maybeSingle();
+      if (savedAccount == null) {
+        throw StateError('Avatar URL was not saved to user_accounts.');
+      }
+
+      if (!mounted) return;
+      setState(() => _avatarUrl = savedAccount['avatar_url']?.toString());
+      _message('Profile photo updated successfully.', success: true);
+      debugPrint('[PersonalInfo] STEP 6: Profile avatar saved successfully.');
+    } catch (error, stackTrace) {
+      debugPrint('[PersonalInfo] Avatar update failed: $error');
+      debugPrintStack(
+        label: '[PersonalInfo] Avatar upload stack trace',
+        stackTrace: stackTrace,
+      );
+      _message('Unable to update profile photo. Please try again.');
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  String _safeImageExtension(String fileName) {
+    final lower = fileName.toLowerCase();
+    if (lower.endsWith('.png')) return 'png';
+    if (lower.endsWith('.webp')) return 'webp';
+    return 'jpg';
+  }
+
+  String _contentTypeForExtension(String extension) {
+    switch (extension) {
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        return 'image/jpeg';
+    }
+  }
+
+  Widget _avatarFallback() {
+    return Container(
+      color: const Color(0xFFFCE4F0),
+      alignment: Alignment.center,
+      child: const Icon(Icons.person_rounded, color: _pink, size: 48),
+    );
+  }
+
+  Widget _readOnlyField(String label, String value, IconData icon) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: _navy,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const Icon(Icons.lock_outline_rounded, color: _grey, size: 14),
+            const SizedBox(width: 4),
+            const Text(
+              'Read only',
+              style: TextStyle(color: _grey, fontSize: 10),
+            ),
+          ],
+        ),
+        const SizedBox(height: 9),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8F6F8),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _line),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: _grey, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  value.isEmpty ? 'Not available' : value,
+                  style: const TextStyle(color: _navy, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _editableField({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    required IconData icon,
+    bool phone = false,
+    int maxLines = 1,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
           style: const TextStyle(
-            color: Color(0xFF17214A),
-            fontSize: 13,
+            color: _navy,
+            fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 8),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF6F4F6),
-            borderRadius: BorderRadius.circular(11),
+        const SizedBox(height: 9),
+        TextFormField(
+          controller: controller,
+          keyboardType: phone
+              ? TextInputType.phone
+              : TextInputType.streetAddress,
+          textInputAction: maxLines > 1
+              ? TextInputAction.newline
+              : TextInputAction.next,
+          maxLines: maxLines,
+          maxLength: phone ? 20 : 255,
+          validator: (value) {
+            final text = (value ?? '').trim();
+            if (!phone) {
+              if (text.length > 255)
+                return 'Address must be 255 characters or fewer.';
+              return null;
+            }
+            // Optional phone; Malaysian local and +60 formats supported.
+            if (text.isEmpty) return null;
+            final compact = text.replaceAll(RegExp(r'[\s()-]'), '');
+            final local = compact.startsWith('+60')
+                ? '0${compact.substring(3)}'
+                : compact;
+            if (!RegExp(
+              r'^0(?:1[0-9]{8,9}|[3-9][0-9]{7,8})$',
+            ).hasMatch(local)) {
+              return 'Enter a valid Malaysian phone number.';
+            }
+            return null;
+          },
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: Color(0xFFAAA3AA), fontSize: 13),
+            prefixIcon: Padding(
+              padding: EdgeInsets.only(bottom: maxLines > 1 ? 42 : 0),
+              child: Icon(icon, color: _grey, size: 20),
+            ),
+            filled: true,
+            fillColor: Colors.white,
+            counterText: '',
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 18,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: const BorderSide(color: _line),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: const BorderSide(color: _pink, width: 1.5),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: const BorderSide(color: Colors.redAccent),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+            ),
           ),
-          child: Text(value, style: const TextStyle(fontSize: 11)),
         ),
       ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _ProfileSubpage(
+      title: 'Personal Information',
+      child: _loading
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 70),
+                child: CircularProgressIndicator(color: _pink),
+              ),
+            )
+          : _loadError != null
+          ? Column(
+              children: [
+                const SizedBox(height: 50),
+                const Icon(Icons.error_outline, color: _pink, size: 44),
+                const SizedBox(height: 12),
+                Text(_loadError!, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: _loadPersonalInformation,
+                  child: const Text('Try Again'),
+                ),
+              ],
+            )
+          : Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 98,
+                          height: 98,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFFF7BFD9),
+                              width: 2,
+                            ),
+                          ),
+                          child: ClipOval(
+                            child: _avatarUrl != null && _avatarUrl!.isNotEmpty
+                                ? Image.network(
+                                    _avatarUrl!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        _avatarFallback(),
+                                  )
+                                : _avatarFallback(),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: (_uploading || _saving)
+                              ? null
+                              : _changePhoto,
+                          icon: _uploading
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.photo_camera_outlined,
+                                  size: 18,
+                                ),
+                          label: Text(
+                            _uploading ? 'Uploading...' : 'Change Photo',
+                          ),
+                          style: TextButton.styleFrom(foregroundColor: _pink),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'My Personal Information',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _navy,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'View your account details and update\nyour contact information.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _grey,
+                            fontSize: 13,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFCFD),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: const Color(0xFFF0E7EC)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _readOnlyField(
+                          'Full Name',
+                          _name,
+                          Icons.person_outline,
+                        ),
+                        const SizedBox(height: 18),
+                        _readOnlyField(
+                          'Email Address',
+                          _email,
+                          Icons.email_outlined,
+                        ),
+                        const SizedBox(height: 18),
+                        _editableField(
+                          label: 'Phone Number',
+                          hint: 'Enter your phone number',
+                          icon: Icons.phone_outlined,
+                          controller: _phoneController,
+                          phone: true,
+                        ),
+                        const SizedBox(height: 18),
+                        _editableField(
+                          label: 'Address',
+                          hint: 'Enter your address',
+                          icon: Icons.location_on_outlined,
+                          controller: _addressController,
+                          maxLines: 3,
+                        ),
+                        const SizedBox(height: 18),
+                        _pregnancyDateField(),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: ElevatedButton(
+                      onPressed: (_saving || _uploading)
+                          ? null
+                          : _savePersonalInformation,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _pink,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      child: _saving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text(
+                              'Save Changes',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Center(
+                    child: Text(
+                      'Your contact and pregnancy details are saved to your MomEase account.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: _grey, fontSize: 11, height: 1.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }
@@ -1238,9 +2636,13 @@ class _AccountSecurityPageState extends State<_AccountSecurityPage> {
     super.dispose();
   }
 
-  void _message(String text) {
+  void _message(String text, {bool success = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    if (success) {
+      MomEaseSnackBar.showSuccess(context, message: text);
+    } else {
+      MomEaseSnackBar.showError(context, message: text);
+    }
   }
 
   Future<void> _updatePassword() async {
@@ -1262,7 +2664,7 @@ class _AccountSecurityPageState extends State<_AccountSecurityPage> {
       if (!mounted) return;
       _password.clear();
       _confirm.clear();
-      _message('Password updated successfully.');
+      _message('Password updated successfully.', success: true);
     } catch (error) {
       debugPrint('[PregnantProfile] Password update failed: $error');
       _message('Unable to update password. Please try again.');
@@ -1452,9 +2854,7 @@ class _HelpSupportPage extends StatelessWidget {
               if (email == null) return;
               await Clipboard.setData(ClipboardData(text: email));
               if (context.mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('Email copied')));
+                MomEaseSnackBar.showSuccess(context, message: 'Email copied');
               }
             },
           ),
