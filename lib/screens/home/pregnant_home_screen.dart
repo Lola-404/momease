@@ -4,6 +4,9 @@ import '../pregnant_woman/pregnant_profile_screen.dart';
 
 import '../pregnant_woman/sos_emergency.dart';
 
+import '../pregnant_woman/chat_room.dart' as pregnant_chat;
+import '../pregnant_woman/symptoms_screen.dart';
+
 class PregnantHomeScreen extends StatefulWidget {
   const PregnantHomeScreen({super.key});
 
@@ -33,6 +36,15 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
     Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const SosEmergencyScreen()));
+  }
+
+  void _openChatRoom() {
+    debugPrint('[PregnantHomeScreen] Opening Chat Room');
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const pregnant_chat.ChatRoom(),
+      ),
+    );
   }
 
   static const Color _pink = Color(0xFFF52E91);
@@ -1037,6 +1049,11 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
       onTap: () {
         if (item.title == 'Emergency\nSOS') {
           _openSosEmergency();
+        } else if (item.title == 'Record\nSymptom') {
+          debugPrint('[PregnantHome] Opening Symptoms.');
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SymptomsScreen()),
+          );
         }
       },
 
@@ -1191,6 +1208,11 @@ class _PregnantHomeScreenState extends State<PregnantHomeScreen> {
 
     return InkWell(
       onTap: () {
+        if (index == 1) {
+          _openChatRoom();
+          return;
+        }
+
         if (index == 4) {
           _openProfile();
 

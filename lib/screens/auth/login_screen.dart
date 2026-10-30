@@ -12,6 +12,8 @@ import '../home/clinic_admin_home_screen.dart';
 
 import '../home/provider_home_screen.dart';
 
+import '../home/caregiver_home_screen.dart';
+
 import 'forgot_password_screen.dart';
 
 import 'role_selection_screen.dart';
@@ -238,6 +240,40 @@ class _LoginScreenState extends State<LoginScreen> {
 
         break;
 
+      case 'caregiver':
+      // Email verification AND active invitation link are required.
+      // Do not grant caregiver access based only on user_accounts.status.
+        if (user.emailConfirmedAt == null) {
+          await client.auth.signOut();
+          throw StateError(
+            'Please verify your email before logging in.',
+          );
+        }
+
+        // Use a narrowly scoped, authenticated database check.
+        // A direct table SELECT may return no rows because of RLS even when
+        // the caregiver link is valid; never disable RLS to fix login.
+        debugPrint('[LoginScreen] Checking verified caregiver link via RPC.');
+        final dynamic linkCheck = await client.rpc(
+          'is_my_caregiver_link_active',
+        );
+        final bool isActiveLink = linkCheck == true;
+        debugPrint(
+          '[LoginScreen] Caregiver link active: $isActiveLink',
+        );
+
+        if (!isActiveLink) {
+          await client.auth.signOut();
+          throw StateError(
+            'Your caregiver connection is not active. '
+                'Please check your invitation status with the pregnant woman.',
+          );
+        }
+
+        destination = const CaregiverHomeScreen();
+
+        break;
+
       default:
         debugPrint('[LoginScreen] Unsupported role: $role');
 
@@ -253,7 +289,7 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (context) => destination),
 
-      (route) => false,
+          (route) => false,
     );
   }
 
@@ -579,7 +615,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     // ========================================
                                     Row(
                                       mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
+                                      MainAxisAlignment.spaceBetween,
 
                                       children: [
                                         _buildLabel('Password'),
@@ -622,7 +658,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         onPressed: () {
                                           setState(() {
                                             _obscurePassword =
-                                                !_obscurePassword;
+                                            !_obscurePassword;
                                           });
                                         },
 
@@ -682,7 +718,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     return SingleChildScrollView(
                       keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      ScrollViewKeyboardDismissBehavior.onDrag,
 
                       physics: const ClampingScrollPhysics(),
 
@@ -908,16 +944,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
           child: _isLoading
               ? const SizedBox(
-                  width: 20,
+            width: 20,
 
-                  height: 20,
+            height: 20,
 
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
 
-                    color: Colors.white,
-                  ),
-                )
+              color: Colors.white,
+            ),
+          )
               : const Text('Log In', style: AppStyles.primaryButtonText),
         ),
       ),

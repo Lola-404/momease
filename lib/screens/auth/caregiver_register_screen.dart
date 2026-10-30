@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -17,9 +16,9 @@ import '../terms_privacy_screen.dart';
 // Registration:
 // 1. Validate form
 // 2. Send details and temporary code to Supabase Auth
-// 3. Database trigger validates and claims invitation
+// 3. Database trigger validates the invitation (does not claim it)
 // 4. User verifies email
-// 5. Database activates caregiver link
+// 5. First eligible verified caregiver activates the one-to-one link
 //
 // IMPORTANT:
 // Never store passwords in public.user_accounts.
@@ -45,6 +44,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
 
   final TextEditingController _emailController = TextEditingController();
 
+
   final TextEditingController _phoneController = TextEditingController();
 
   final TextEditingController _linkCodeController = TextEditingController();
@@ -52,7 +52,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
   final TextEditingController _passwordController = TextEditingController();
 
   final TextEditingController _confirmPasswordController =
-      TextEditingController();
+  TextEditingController();
 
   // ============================================================
   // STATE
@@ -70,6 +70,11 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
   String _passwordStrength = '';
 
   static const Duration _registrationTimeout = Duration(seconds: 35);
+
+  // Match the existing Pregnant Woman email verification landing page.
+  // This URL is already allowed in Supabase Authentication Redirect URLs.
+  static const String _emailRedirectUrl =
+      'https://momease-email-verification.kyooi-pb22.workers.dev/email-verified.html';
 
   // ============================================================
   // DISPOSE
@@ -162,7 +167,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
       if (supabase.auth.currentUser != null) {
         _showError(
           'Please log out of the current account '
-          'before registering a caregiver.',
+              'before registering a caregiver.',
         );
         return;
       }
@@ -175,22 +180,23 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
       // - Checking the 15-minute expiry
       // - Checking mother's Premium status
       // - Enforcing one-to-one caregiver linking
-      // - Claiming the invitation
+      // - NOT claiming the invitation until email verification
       //
       // Flutter must not directly INSERT caregiver_links.
 
       final AuthResponse response = await supabase.auth
           .signUp(
-            email: email,
-            password: password,
-            data: <String, dynamic>{
-              'role': 'caregiver',
-              'full_name': fullName,
-              'phone_number': phone,
-              'relationship': relationship,
-              'caregiver_link_code': linkCode,
-            },
-          )
+        email: email,
+        password: password,
+        emailRedirectTo: _emailRedirectUrl,
+        data: <String, dynamic>{
+          'role': 'caregiver',
+          'full_name': fullName,
+          'phone_number': phone,
+          'relationship': relationship,
+          'caregiver_link_code': linkCode,
+        },
+      )
           .timeout(_registrationTimeout);
 
       debugPrint('[CaregiverRegister] STEP 4: Signup response received.');
@@ -221,18 +227,18 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
       if (response.session != null) {
         debugPrint(
           '[CaregiverRegister] A session was returned. '
-          'Email confirmation settings must be checked.',
+              'Email confirmation settings must be checked.',
         );
       } else {
         debugPrint(
           '[CaregiverRegister] No session returned. '
-          'Email confirmation may be required.',
+              'Email confirmation may be required.',
         );
       }
 
       _showSuccess(
         'Registration request submitted. '
-        'Please check your email to verify your account.',
+            'Please check your email to verify your account.',
       );
 
       await _showRegistrationDialog();
@@ -246,8 +252,8 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
 
       _showError(
         'Unable to create your account. '
-        'Please check the invitation code and email, '
-        'then try again.',
+            'Please check the invitation code and email, '
+            'then try again.',
       );
     } on PostgrestException catch (error, stackTrace) {
       debugPrint('[CaregiverRegister] DATABASE ERROR: ${error.message}');
@@ -261,12 +267,12 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
 
       _showError(
         'Database verification failed. '
-        'Please try again.',
+            'Please try again.',
       );
     } catch (error, stackTrace) {
       debugPrint(
         '[CaregiverRegister] UNEXPECTED ERROR: '
-        '${error.runtimeType}',
+            '${error.runtimeType}',
       );
 
       debugPrintStack(
@@ -276,7 +282,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
 
       _showError(
         'Unable to register right now. '
-        'Please check your connection and try again.',
+            'Please check your connection and try again.',
       );
     } finally {
       if (mounted) {
@@ -325,10 +331,10 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
           ),
           content: const Text(
             'Your registration request has been submitted.\n\n'
-            'If a new account was created, you will receive '
-            'a verification email.\n\n'
-            'Please verify your email before logging in '
-            'to MomEase.',
+                'If a new account was created, you will receive '
+                'a verification email.\n\n'
+                'Please verify your email before logging in '
+                'to MomEase.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
@@ -360,27 +366,31 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
                 ),
               ),
             ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                if (!mounted) return;
+                // Permit a fresh signup with a corrected email while
+                // the original 15-minute invitation is still valid.
+                // Passwords were cleared; they must be entered again.
+                setState(() {
+                  _registrationSubmitted = false;
+                  _emailController.clear();
+                  _passwordStrength = '';
+                });
+                debugPrint(
+                  '[CaregiverRegister] Correct-email signup requested.',
+                );
+                _showInfo(
+                  'Enter the correct email and password to try again. '
+                      'The invitation must still be valid.',
+                );
+              },
+              child: const Text('Wrong email? Try again'),
+            ),
           ],
         );
       },
-    );
-  }
-
-  // ============================================================
-  // GOOGLE REGISTRATION
-  // ============================================================
-
-  void _handleGoogle() {
-    FocusScope.of(context).unfocus();
-
-    // Google signup needs a separate secure invitation flow.
-    // Do not allow OAuth to bypass temporary-code validation.
-
-    debugPrint('[CaregiverRegister] Google signup not enabled.');
-
-    _showInfo(
-      'Please use email registration to connect '
-      'with your loved one.',
     );
   }
 
@@ -412,7 +422,11 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
     }
 
     if (text.length < 2) {
-      return 'Please enter a valid full name.';
+      return 'Name must contain at least 2 letters.';
+    }
+
+    if (!RegExp(r'^[A-Za-z]+(?: [A-Za-z]+)*$').hasMatch(text)) {
+      return 'Use English letters (A-Z) and spaces only.';
     }
 
     return null;
@@ -432,19 +446,32 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
     return null;
   }
 
+  // Malaysian mobile numbers only: 01X local or +601X international.
+  // Allow spaces and hyphens for readability, but validate actual digits.
   String? _validatePhone(String? value) {
-    final phone = value?.trim() ?? '';
-
-    if (phone.isEmpty) {
-      return 'Please enter your phone number.';
+    final raw = (value ?? '').trim();
+    if (raw.isEmpty) {
+      return 'Please enter your Malaysian mobile number.';
     }
 
-    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-
-    if (digits.length < 8 || digits.length > 15) {
-      return 'Please enter a valid phone number.';
+    final compact = raw.replaceAll(RegExp(r'[\s()-]'), '');
+    if (!RegExp(r'^\+?[0-9]+$').hasMatch(compact)) {
+      return 'Only digits, spaces, hyphens and +60 are allowed.';
     }
 
+    final local = compact.startsWith('+60')
+        ? '0${compact.substring(3)}'
+        : compact;
+
+    // 011: 11 digits; other common mobile prefixes: 10 digits.
+    // 015 allocations may use 10 or 11 digits.
+    final valid = RegExp(
+      r'^01(?:1[0-9]{8}|5[0-9]{7,8}|[02346789][0-9]{7})$',
+    ).hasMatch(local);
+
+    if (!valid) {
+      return 'Enter a valid Malaysia mobile number (e.g. 0123456789).';
+    }
     return null;
   }
 
@@ -589,7 +616,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
           const SizedBox(height: 3),
           const Text(
             'Use 8+ characters with uppercase, lowercase, '
-            'number and special character.',
+                'number and special character.',
             style: AppStyles.helperText,
           ),
         ],
@@ -667,7 +694,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
                   builder: (context, safeConstraints) {
                     return SingleChildScrollView(
                       keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                       physics: const ClampingScrollPhysics(),
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
@@ -689,10 +716,11 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
                                 ),
                                 child: Form(
                                   key: _formKey,
+                                  autovalidateMode: AutovalidateMode.onUserInteraction,
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                    CrossAxisAlignment.start,
                                     children: [
                                       // LOGO
                                       Center(
@@ -726,6 +754,12 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
                                         keyboardType: TextInputType.name,
                                         textInputAction: TextInputAction.next,
                                         validator: _validateFullName,
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter.allow(
+                                            RegExp(r'[A-Za-z ]'),
+                                          ),
+                                          LengthLimitingTextInputFormatter(60),
+                                        ],
                                       ),
 
                                       SizedBox(height: fieldGap),
@@ -739,7 +773,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
                                         hintText: 'Enter your email address',
                                         icon: Icons.mail_outline_rounded,
                                         keyboardType:
-                                            TextInputType.emailAddress,
+                                        TextInputType.emailAddress,
                                         textInputAction: TextInputAction.next,
                                         validator: _validateEmail,
                                       ),
@@ -752,11 +786,30 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
 
                                       _buildTextField(
                                         controller: _phoneController,
-                                        hintText: 'Enter your phone number',
+                                        hintText: 'e.g. 0123456789 or +60123456789',
                                         icon: Icons.phone_outlined,
                                         keyboardType: TextInputType.phone,
                                         textInputAction: TextInputAction.next,
                                         validator: _validatePhone,
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter.allow(
+                                            RegExp(r'[0-9+]'),
+                                          ),
+                                          TextInputFormatter.withFunction(
+                                                (oldValue, newValue) {
+                                              final value = newValue.text;
+                                              final maxLength =
+                                              value.startsWith('+') ? 13 : 11;
+                                              if (value.length > maxLength ||
+                                                  '+'.allMatches(value).length > 1 ||
+                                                  (value.contains('+') &&
+                                                      !value.startsWith('+'))) {
+                                                return oldValue;
+                                              }
+                                              return newValue;
+                                            },
+                                          ),
+                                        ],
                                       ),
 
                                       SizedBox(height: fieldGap),
@@ -798,7 +851,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
                                           onPressed: () {
                                             setState(() {
                                               _obscurePassword =
-                                                  !_obscurePassword;
+                                              !_obscurePassword;
                                             });
                                           },
                                           icon: Icon(
@@ -839,7 +892,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
                                           onPressed: () {
                                             setState(() {
                                               _obscureConfirmPassword =
-                                                  !_obscureConfirmPassword;
+                                              !_obscureConfirmPassword;
                                             });
                                           },
                                           icon: Icon(
@@ -869,22 +922,6 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
                                       ),
 
                                       SizedBox(height: compactHeight ? 8 : 11),
-
-                                      // OR
-                                      _buildOrDivider(),
-
-                                      SizedBox(height: compactHeight ? 8 : 10),
-
-                                      // GOOGLE
-                                      Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: (screenWidth * 0.02)
-                                              .clamp(0.0, 8.0),
-                                        ),
-                                        child: _buildGoogleButton(),
-                                      ),
-
-                                      SizedBox(height: compactHeight ? 8 : 10),
 
                                       // LOGIN
                                       _buildLoginRow(),
@@ -992,6 +1029,7 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
     Widget? suffixIcon,
     ValueChanged<String>? onFieldSubmitted,
     ValueChanged<String>? onChanged,
+    List<TextInputFormatter>? inputFormatters,
   }) {
     return TextFormField(
       controller: controller,
@@ -999,8 +1037,10 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
       textInputAction: textInputAction,
       obscureText: obscureText,
       validator: validator,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       onFieldSubmitted: onFieldSubmitted,
       onChanged: onChanged,
+      inputFormatters: inputFormatters,
       autocorrect: false,
       enabled: !_isLoading && !_registrationSubmitted,
       style: AppStyles.inputText,
@@ -1069,10 +1109,10 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
         onTap: (_isLoading || _registrationSubmitted)
             ? null
             : () {
-                setState(() {
-                  _selectedRelationship = value;
-                });
-              },
+          setState(() {
+            _selectedRelationship = value;
+          });
+        },
         borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 170),
@@ -1136,18 +1176,19 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
         LengthLimitingTextInputFormatter(6),
       ],
       validator: _validateLinkCode,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       autocorrect: false,
       style: AppStyles.inputText.copyWith(letterSpacing: 1),
       decoration:
-          AppStyles.inputDecoration(
-            hintText: 'Enter 6-digit link code',
-            prefixIcon: Icons.link_rounded,
-          ).copyWith(
-            counterText: '',
-            helperText: 'Use the temporary code provided by the pregnant woman',
-            helperStyle: AppStyles.helperText,
-            helperMaxLines: 2,
-          ),
+      AppStyles.inputDecoration(
+        hintText: 'Enter 6-digit link code',
+        prefixIcon: Icons.link_rounded,
+      ).copyWith(
+        counterText: '',
+        helperText: '6 digits • valid for 15 minutes; verified during registration',
+        helperStyle: AppStyles.helperText,
+        helperMaxLines: 2,
+      ),
     );
   }
 
@@ -1167,10 +1208,10 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
             onChanged: (_isLoading || _registrationSubmitted)
                 ? null
                 : (value) {
-                    setState(() {
-                      _acceptedTerms = value ?? false;
-                    });
-                  },
+              setState(() {
+                _acceptedTerms = value ?? false;
+              });
+            },
             activeColor: AppStyles.pink,
             checkColor: Colors.white,
             side: const BorderSide(color: Color(0xFFFF9BC4), width: 1.2),
@@ -1237,79 +1278,19 @@ class _CaregiverRegisterScreenState extends State<CaregiverRegisterScreen> {
           style: AppStyles.primaryButtonStyle(),
           child: _isLoading
               ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    color: Colors.white,
-                  ),
-                )
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: Colors.white,
+            ),
+          )
               : Text(
-                  _registrationSubmitted
-                      ? 'Check Your Email'
-                      : 'Create Account',
-                  style: AppStyles.primaryButtonText,
-                ),
-        ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // OR DIVIDER
-  // ============================================================
-
-  Widget _buildOrDivider() {
-    return const Row(
-      children: [
-        Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 17),
-          child: Text(
-            'or',
-            style: TextStyle(
-              color: AppStyles.purple,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+            _registrationSubmitted
+                ? 'Check Your Email'
+                : 'Create Account',
+            style: AppStyles.primaryButtonText,
           ),
-        ),
-        Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
-      ],
-    );
-  }
-
-  // ============================================================
-  // GOOGLE BUTTON
-  // ============================================================
-
-  Widget _buildGoogleButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: AppStyles.secondaryButtonHeight,
-      child: OutlinedButton(
-        onPressed: _isLoading ? null : _handleGoogle,
-        style: AppStyles.secondaryButtonStyle(),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Image.asset(
-              'assets/images/branding/google_icon.png',
-              width: AppStyles.googleIconSize,
-              height: AppStyles.googleIconSize,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(width: 13),
-            const Flexible(
-              child: Text(
-                'Continue with Google',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppStyles.secondaryButtonText,
-              ),
-            ),
-          ],
         ),
       ),
     );

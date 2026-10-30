@@ -13,7 +13,7 @@ class TermsPrivacyScreen extends StatelessWidget {
         children: [
           Positioned.fill(
             child: Image.asset(
-              'assets/images/auth_background.png',
+              'assets/images/auth/auth_background.png',
               fit: BoxFit.cover,
               alignment: Alignment.center,
             ),

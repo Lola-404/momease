@@ -29,7 +29,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
   final TextEditingController _passwordController = TextEditingController();
 
   final TextEditingController _confirmPasswordController =
-      TextEditingController();
+  TextEditingController();
 
   // ==========================================================================
 
@@ -150,18 +150,6 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
 
   // ==========================================================================
 
-  // GOOGLE
-
-  // ==========================================================================
-
-  void _handleGoogle() {
-    FocusScope.of(context).unfocus();
-
-    _showMessage('Google registration will be connected later.');
-  }
-
-  // ==========================================================================
-
   // LOGIN
 
   // ==========================================================================
@@ -176,20 +164,6 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
     FocusScope.of(context).unfocus();
 
     Navigator.of(context).pop();
-  }
-
-  // ==========================================================================
-
-  // MESSAGE
-
-  // ==========================================================================
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-      );
   }
 
   Future<void> _showRegistrationSuccessDialog({
@@ -702,7 +676,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
 
                     return SingleChildScrollView(
                       keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      ScrollViewKeyboardDismissBehavior.onDrag,
 
                       physics: const ClampingScrollPhysics(),
 
@@ -734,7 +708,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
                                     mainAxisSize: MainAxisSize.min,
 
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                    CrossAxisAlignment.start,
 
                                     children: [
                                       // ======================================
@@ -813,7 +787,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
                                         icon: Icons.mail_outline_rounded,
 
                                         keyboardType:
-                                            TextInputType.emailAddress,
+                                        TextInputType.emailAddress,
 
                                         textInputAction: TextInputAction.next,
 
@@ -885,7 +859,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
                                           onPressed: () {
                                             setState(() {
                                               _obscurePassword =
-                                                  !_obscurePassword;
+                                              !_obscurePassword;
                                             });
                                           },
 
@@ -941,7 +915,7 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
                                           onPressed: () {
                                             setState(() {
                                               _obscureConfirmPassword =
-                                                  !_obscureConfirmPassword;
+                                              !_obscureConfirmPassword;
                                             });
                                           },
 
@@ -982,32 +956,9 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
                                         child: _buildCreateAccountButton(),
                                       ),
 
-                                      SizedBox(height: compactHeight ? 8 : 11),
-
-                                      // ======================================
-
-                                      // OR
-
-                                      // ======================================
-                                      _buildOrDivider(),
-
-                                      SizedBox(height: compactHeight ? 8 : 10),
-
-                                      // ======================================
-
-                                      // GOOGLE
-
-                                      // ======================================
-                                      Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: (screenWidth * 0.02)
-                                              .clamp(0.0, 8.0),
-                                        ),
-
-                                        child: _buildGoogleButton(),
+                                      SizedBox(
+                                        height: compactHeight ? 12 : 16,
                                       ),
-
-                                      SizedBox(height: compactHeight ? 8 : 10),
 
                                       // ======================================
 
@@ -1330,105 +1281,21 @@ class _PregnantRegisterScreenState extends State<PregnantRegisterScreen> {
 
           child: _isLoading
               ? const SizedBox(
-                  width: 20,
+            width: 20,
 
-                  height: 20,
+            height: 20,
 
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
 
-                    color: Colors.white,
-                  ),
-                )
+              color: Colors.white,
+            ),
+          )
               : const Text(
-                  'Create Account',
+            'Create Account',
 
-                  style: AppStyles.primaryButtonText,
-                ),
-        ),
-      ),
-    );
-  }
-
-  // ==========================================================================
-
-  // OR DIVIDER
-
-  // ==========================================================================
-
-  Widget _buildOrDivider() {
-    return const Row(
-      children: [
-        Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
-
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 17),
-
-          child: Text(
-            'or',
-
-            style: TextStyle(
-              color: AppStyles.purple,
-
-              fontSize: 12,
-
-              fontWeight: FontWeight.w600,
-            ),
+            style: AppStyles.primaryButtonText,
           ),
-        ),
-
-        Expanded(child: Divider(color: AppStyles.divider, thickness: 1)),
-      ],
-    );
-  }
-
-  // ==========================================================================
-
-  // GOOGLE BUTTON
-
-  // ==========================================================================
-
-  Widget _buildGoogleButton() {
-    return SizedBox(
-      width: double.infinity,
-
-      height: AppStyles.secondaryButtonHeight,
-
-      child: OutlinedButton(
-        onPressed: _handleGoogle,
-
-        style: AppStyles.secondaryButtonStyle(),
-
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-
-          mainAxisAlignment: MainAxisAlignment.center,
-
-          children: [
-            Image.asset(
-              'assets/images/branding/google_icon.png',
-
-              width: AppStyles.googleIconSize,
-
-              height: AppStyles.googleIconSize,
-
-              fit: BoxFit.contain,
-            ),
-
-            const SizedBox(width: 13),
-
-            const Flexible(
-              child: Text(
-                'Continue with Google',
-
-                maxLines: 1,
-
-                overflow: TextOverflow.ellipsis,
-
-                style: AppStyles.secondaryButtonText,
-              ),
-            ),
-          ],
         ),
       ),
     );

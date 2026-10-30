@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../auth/login_screen.dart';
+import '../caregiver/chat_room.dart' as caregiver_chat;
 
 class CaregiverHomeScreen extends StatefulWidget {
   const CaregiverHomeScreen({super.key});
@@ -10,6 +14,7 @@ class CaregiverHomeScreen extends StatefulWidget {
 
 class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
   int _selectedIndex = 2;
+  bool _isLoggingOut = false;
 
   // ===============================================================
   // COLORS
@@ -34,7 +39,7 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
             final double screenWidth = constraints.maxWidth;
 
             final double horizontalPadding =
-                (screenWidth * 0.05).clamp(16.0, 22.0);
+            (screenWidth * 0.05).clamp(16.0, 22.0);
 
             return Column(
               children: [
@@ -176,10 +181,33 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
     );
   }
 
+  // Profile menu: keep the existing circular profile icon.
   Widget _buildProfileButton() {
-    return InkWell(
-      borderRadius: BorderRadius.circular(50),
-      onTap: () {},
+    return PopupMenuButton<String>(
+      tooltip: 'Profile options',
+      enabled: !_isLoggingOut,
+      onSelected: (value) {
+        if (value == 'logout') {
+          _confirmLogout();
+        }
+      },
+      offset: const Offset(0, 42),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
+      itemBuilder: (context) => const [
+        PopupMenuItem<String>(
+          value: 'logout',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.logout_rounded, color: _darkPink, size: 19),
+              SizedBox(width: 10),
+              Text('Log Out'),
+            ],
+          ),
+        ),
+      ],
       child: Container(
         width: 34,
         height: 34,
@@ -194,6 +222,59 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmLogout() async {
+    if (_isLoggingOut) return;
+
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+        title: const Text('Log Out'),
+        content: const Text('Are you sure you want to log out of MomEase?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(
+              'Log Out',
+              style: TextStyle(color: _darkPink, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isLoggingOut = true);
+    debugPrint('[CaregiverHome] Logout requested.');
+
+    try {
+      await Supabase.instance.client.auth.signOut();
+      debugPrint('[CaregiverHome] Logout successful.');
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+            (route) => false,
+      );
+    } catch (error) {
+      debugPrint('[CaregiverHome] Logout failed: ${error.runtimeType}');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not log out. Please try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
   }
 
   Widget _buildDivider() {
@@ -811,6 +892,16 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
 
     return InkWell(
       onTap: () {
+        if (index == 1) {
+          debugPrint('[CaregiverHome] Opening Chat Room.');
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const caregiver_chat.ChatRoom(),
+            ),
+          );
+          return;
+        }
+
         setState(() {
           _selectedIndex = index;
         });
