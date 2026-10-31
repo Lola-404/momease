@@ -10,6 +10,7 @@ import '../home/pregnant_home_screen.dart';
 import 'chat_room.dart' as pregnant_chat;
 import 'package:momease/screens/pregnant_woman/premium_package_details.dart';
 import 'package:momease/services/premium_service.dart';
+import 'package:momease/screens/pregnant_woman/health_records_screen.dart';
 
 class PregnantProfileScreen extends StatefulWidget {
   const PregnantProfileScreen({super.key, this.isPremium = false});
@@ -202,9 +203,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
   void _openChatRoom() {
     debugPrint('[PregnantProfile] Opening Chat Room');
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const pregnant_chat.ChatRoom(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const pregnant_chat.ChatRoom()),
     );
   }
 
@@ -406,7 +405,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const LoginScreen()),
-            (_) => false,
+        (_) => false,
       );
     } catch (error) {
       debugPrint('[PregnantProfile] Logout failed: $error');
@@ -549,10 +548,10 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
             child: ClipOval(
               child: _avatarUrl != null && _avatarUrl!.isNotEmpty
                   ? Image.network(
-                _avatarUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _avatarFallback(),
-              )
+                      _avatarUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _avatarFallback(),
+                    )
                   : _avatarFallback(),
             ),
           ),
@@ -664,7 +663,8 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
               if (!_isPremium) {
                 _showPremium();
               } else {
-                _showMessage('Health Records page is not connected yet.');
+                debugPrint('[PregnantProfile] Opening Health Records');
+                _openPage(const HealthRecordsScreen());
               }
             },
           ),
@@ -812,9 +812,9 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
 
   bool get _hasValidCaregiverCode =>
       _caregiverStatus == 'pending' &&
-          _caregiverCode != null &&
-          _caregiverCode!.length == 6 &&
-          _remainingCaregiverTime > Duration.zero;
+      _caregiverCode != null &&
+      _caregiverCode!.length == 6 &&
+      _remainingCaregiverTime > Duration.zero;
 
   String get _caregiverCountdown {
     final seconds = _remainingCaregiverTime.inSeconds;
@@ -898,7 +898,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
         MomEaseSnackBar.showError(
           context,
           message:
-          'Unable to generate code. Please check your connection and try again.',
+              'Unable to generate code. Please check your connection and try again.',
         );
       }
       // A request might have succeeded despite a network timeout.
@@ -1044,7 +1044,7 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                           : _hasValidCaregiverCode
                           ? 'Invitation Ready'
                           : _caregiverStatus == 'pending' &&
-                          _caregiverName != null
+                                _caregiverName != null
                           ? 'Caregiver Registration Pending'
                           : 'No Caregiver Linked',
                       style: const TextStyle(
@@ -1177,13 +1177,13 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
                     : () => _generateCaregiverCode(),
                 icon: _generatingCode
                     ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2,
-                  ),
-                )
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
                     : const Icon(Icons.add_link_rounded),
                 label: Text(
                   _generatingCode ? 'Generating...' : 'Generate Code',
@@ -1554,10 +1554,10 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
         onPressed: _loggingOut ? null : _logout,
         icon: _loggingOut
             ? const SizedBox(
-          width: 18,
-          height: 18,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        )
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
             : const Icon(Icons.logout_rounded, size: 21),
         label: const Text(
           'Log Out',
@@ -1713,7 +1713,6 @@ class _PregnantProfileScreenState extends State<PregnantProfileScreen> {
       ),
     );
   }
-
 }
 
 // ============================================================
@@ -1968,9 +1967,9 @@ class _PersonalInfoPageState extends State<_PersonalInfoPage> {
     final lastDate = today.add(const Duration(days: 280));
     final selected = _selectedDueDate;
     final initial =
-    selected != null &&
-        !selected.isBefore(firstDate) &&
-        !selected.isAfter(lastDate)
+        selected != null &&
+            !selected.isBefore(firstDate) &&
+            !selected.isAfter(lastDate)
         ? selected
         : today.add(const Duration(days: 140));
     final picked = await showDatePicker(
@@ -2106,7 +2105,7 @@ class _PersonalInfoPageState extends State<_PersonalInfoPage> {
           const SizedBox(height: 7),
           const Text(
             'Estimated from your due date (40-week pregnancy). '
-                'Your healthcare provider can confirm your pregnancy week.',
+            'Your healthcare provider can confirm your pregnancy week.',
             style: TextStyle(color: _grey, fontSize: 11, height: 1.4),
           ),
         ],
@@ -2147,9 +2146,9 @@ class _PersonalInfoPageState extends State<_PersonalInfoPage> {
       final pregnancySaved = await Supabase.instance.client
           .from('pregnancy_profiles')
           .update({
-        'expected_delivery_date': _databaseDate(dueDate),
-        'pregnancy_stage': _estimatedTrimesterValue,
-      })
+            'expected_delivery_date': _databaseDate(dueDate),
+            'pregnancy_stage': _estimatedTrimesterValue,
+          })
           .eq('user_id', user.id)
           .select('expected_delivery_date, pregnancy_stage')
           .maybeSingle();
@@ -2168,9 +2167,9 @@ class _PersonalInfoPageState extends State<_PersonalInfoPage> {
       final updated = await Supabase.instance.client
           .from('user_accounts')
           .update({
-        'phone_number': phone.isEmpty ? null : phone,
-        'address': address.isEmpty ? null : address,
-      })
+            'phone_number': phone.isEmpty ? null : phone,
+            'address': address.isEmpty ? null : address,
+          })
           .eq('user_id', user.id)
           .select('phone_number, address')
           .maybeSingle();
@@ -2437,190 +2436,190 @@ class _PersonalInfoPageState extends State<_PersonalInfoPage> {
       title: 'Personal Information',
       child: _loading
           ? const Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 70),
-          child: CircularProgressIndicator(color: _pink),
-        ),
-      )
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 70),
+                child: CircularProgressIndicator(color: _pink),
+              ),
+            )
           : _loadError != null
           ? Column(
-        children: [
-          const SizedBox(height: 50),
-          const Icon(Icons.error_outline, color: _pink, size: 44),
-          const SizedBox(height: 12),
-          Text(_loadError!, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          OutlinedButton(
-            onPressed: _loadPersonalInformation,
-            child: const Text('Try Again'),
-          ),
-        ],
-      )
+              children: [
+                const SizedBox(height: 50),
+                const Icon(Icons.error_outline, color: _pink, size: 44),
+                const SizedBox(height: 12),
+                Text(_loadError!, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: _loadPersonalInformation,
+                  child: const Text('Try Again'),
+                ),
+              ],
+            )
           : Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Column(
-                children: [
-                  Container(
-                    width: 98,
-                    height: 98,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFFF7BFD9),
-                        width: 2,
-                      ),
-                    ),
-                    child: ClipOval(
-                      child: _avatarUrl != null && _avatarUrl!.isNotEmpty
-                          ? Image.network(
-                        _avatarUrl!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) =>
-                            _avatarFallback(),
-                      )
-                          : _avatarFallback(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton.icon(
-                    onPressed: (_uploading || _saving)
-                        ? null
-                        : _changePhoto,
-                    icon: _uploading
-                        ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                      ),
-                    )
-                        : const Icon(
-                      Icons.photo_camera_outlined,
-                      size: 18,
-                    ),
-                    label: Text(
-                      _uploading ? 'Uploading...' : 'Change Photo',
-                    ),
-                    style: TextButton.styleFrom(foregroundColor: _pink),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'My Personal Information',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _navy,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'View your account details and update\nyour contact information.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _grey,
-                      fontSize: 13,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 26),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFCFD),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0xFFF0E7EC)),
-              ),
+              key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _readOnlyField(
-                    'Full Name',
-                    _name,
-                    Icons.person_outline,
+                  Center(
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 98,
+                          height: 98,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFFF7BFD9),
+                              width: 2,
+                            ),
+                          ),
+                          child: ClipOval(
+                            child: _avatarUrl != null && _avatarUrl!.isNotEmpty
+                                ? Image.network(
+                                    _avatarUrl!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        _avatarFallback(),
+                                  )
+                                : _avatarFallback(),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: (_uploading || _saving)
+                              ? null
+                              : _changePhoto,
+                          icon: _uploading
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.photo_camera_outlined,
+                                  size: 18,
+                                ),
+                          label: Text(
+                            _uploading ? 'Uploading...' : 'Change Photo',
+                          ),
+                          style: TextButton.styleFrom(foregroundColor: _pink),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'My Personal Information',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _navy,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'View your account details and update\nyour contact information.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _grey,
+                            fontSize: 13,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 18),
-                  _readOnlyField(
-                    'Email Address',
-                    _email,
-                    Icons.email_outlined,
+                  const SizedBox(height: 26),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFCFD),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: const Color(0xFFF0E7EC)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _readOnlyField(
+                          'Full Name',
+                          _name,
+                          Icons.person_outline,
+                        ),
+                        const SizedBox(height: 18),
+                        _readOnlyField(
+                          'Email Address',
+                          _email,
+                          Icons.email_outlined,
+                        ),
+                        const SizedBox(height: 18),
+                        _editableField(
+                          label: 'Phone Number',
+                          hint: 'Enter your phone number',
+                          icon: Icons.phone_outlined,
+                          controller: _phoneController,
+                          phone: true,
+                        ),
+                        const SizedBox(height: 18),
+                        _editableField(
+                          label: 'Address',
+                          hint: 'Enter your address',
+                          icon: Icons.location_on_outlined,
+                          controller: _addressController,
+                          maxLines: 3,
+                        ),
+                        const SizedBox(height: 18),
+                        _pregnancyDateField(),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 18),
-                  _editableField(
-                    label: 'Phone Number',
-                    hint: 'Enter your phone number',
-                    icon: Icons.phone_outlined,
-                    controller: _phoneController,
-                    phone: true,
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: ElevatedButton(
+                      onPressed: (_saving || _uploading)
+                          ? null
+                          : _savePersonalInformation,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _pink,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      child: _saving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text(
+                              'Save Changes',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                    ),
                   ),
-                  const SizedBox(height: 18),
-                  _editableField(
-                    label: 'Address',
-                    hint: 'Enter your address',
-                    icon: Icons.location_on_outlined,
-                    controller: _addressController,
-                    maxLines: 3,
+                  const SizedBox(height: 16),
+                  const Center(
+                    child: Text(
+                      'Your contact and pregnancy details are saved to your MomEase account.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: _grey, fontSize: 11, height: 1.5),
+                    ),
                   ),
-                  const SizedBox(height: 18),
-                  _pregnancyDateField(),
                 ],
               ),
             ),
-            const SizedBox(height: 28),
-            SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: ElevatedButton(
-                onPressed: (_saving || _uploading)
-                    ? null
-                    : _savePersonalInformation,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _pink,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                ),
-                child: _saving
-                    ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2,
-                  ),
-                )
-                    : const Text(
-                  'Save Changes',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Center(
-              child: Text(
-                'Your contact and pregnancy details are saved to your MomEase account.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _grey, fontSize: 11, height: 1.5),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -2750,7 +2749,7 @@ class _AccountSecurityPageState extends State<_AccountSecurityPage> {
           const SizedBox(height: 14),
           const Text(
             'For security, you may be asked to '
-                'reauthenticate before changing your password.',
+            'reauthenticate before changing your password.',
             style: TextStyle(
               color: Color(0xFF8B8793),
               fontSize: 10,
@@ -2809,8 +2808,8 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
           const SizedBox(height: 18),
           const Text(
             'These switches are UI preferences only. '
-                'They are not saved to Supabase or '
-                'connected to push notifications yet.',
+            'They are not saved to Supabase or '
+            'connected to push notifications yet.',
             style: TextStyle(
               color: Color(0xFF8B8793),
               fontSize: 10,
@@ -2846,9 +2845,9 @@ class _HelpSupportPage extends StatelessWidget {
           const SizedBox(height: 16),
           const Text(
             'For account and technical issues, '
-                'contact the MomEase support team '
-                'using the official contact information '
-                'provided by your project administrator.',
+            'contact the MomEase support team '
+            'using the official contact information '
+            'provided by your project administrator.',
             style: TextStyle(fontSize: 11, height: 1.6),
           ),
           const SizedBox(height: 24),

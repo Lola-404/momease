@@ -33,13 +33,15 @@ dependencies:
   geolocator: ^14.0.2
 
   # SOS Emergency - Phone Dialer
-  url_launcher: ^6.3.2
+  url_launcher: ^6.3.3
 
   # Premium Payment - PayPal Sandbox Checkout
   webview_flutter: ^4.13.0
 
   # Profile Photo - Select Image from Gallery
   image_picker: ^1.2.1
+  file_picker: ^13.3.0
+  pdfx: ^2.11.0
 
 dev_dependencies:
   flutter_test:

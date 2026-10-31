@@ -1,5 +1,10 @@
+import '../../controllers/confinement_logger.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../controllers/confinement_controller.dart';
+import '../../models/confinement_models.dart';
+import '../confinement/bookings_screen.dart';
+import '../confinement/packages_screen.dart';
+import '../confinement/provider_profile_screen.dart';
 
 /// Booking information supplied by the provider's booking data layer.
 /// Do not treat the example values from the UI design as real bookings.
@@ -52,103 +57,115 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
   static const Color _lavender = Color(0xFFF1E3FA);
 
   int _selectedIndex = 2;
-  bool _signingOut = false;
+  bool _loadingDashboard = true;
+  String? _dashboardError;
+  Map<String, dynamic>? _dashboard;
+  List<ConfinementBooking> _latestBookings = const [];
+  final ConfinementController _confinement = ConfinementController();
+
+  @override
+  void initState() {
+    super.initState();
+    ConfinementLogger.info('HOME.INIT', 'Provider homepage initialized');
+    _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
+    if (!mounted) return;
+    setState(() {
+      _loadingDashboard = true;
+      _dashboardError = null;
+    });
+    ConfinementLogger.info('HOME.DASHBOARD', 'Loading dashboard and bookings');
+    try {
+      final data = await Future.wait<dynamic>([
+        _confinement.dashboard(),
+        _confinement.bookings(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _dashboard = Map<String, dynamic>.from(data[0] as Map);
+        _latestBookings = data[1] as List<ConfinementBooking>;
+        _loadingDashboard = false;
+      });
+      ConfinementLogger.success('HOME.DASHBOARD', 'Dashboard loaded');
+    } catch (error, stack) {
+      ConfinementLogger.error('HOME.DASHBOARD', error, stack);
+      if (!mounted) return;
+      setState(() {
+        _loadingDashboard = false;
+        _dashboardError = 'Unable to load provider data. Tap Retry.';
+      });
+    }
+  }
+
+  int? _metricValue(String key, int? initial) {
+    final value = _dashboard?[key];
+    return value is num ? value.toInt() : initial;
+  }
+
+  List<ProviderRecentBooking> get _recentBookingItems {
+    if (_dashboard == null) return widget.recentBookings;
+    return _latestBookings
+        .take(3)
+        .map(
+          (b) => ProviderRecentBooking(
+            customerName: b.customerName,
+            packageName: b.packageName,
+            dateRange: '${_dateLabel(b.start)} – ${_dateLabel(b.end)}',
+            status: b.status,
+          ),
+        )
+        .toList();
+  }
+
+  String _dateLabel(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  Future<void> _openModule(Widget destination) async {
+    ConfinementLogger.info(
+      'HOME.NAVIGATION',
+      'Opening module ${destination.runtimeType}',
+    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => destination));
+    ConfinementLogger.info('HOME.NAVIGATION', 'Returned from module');
+    if (mounted) await _loadDashboard();
+  }
 
   String get _centreName {
     final name = widget.centreName?.trim();
     if (name != null && name.isNotEmpty) return name;
+    final saved = _dashboard?['centre_name']?.toString().trim();
+    if (saved != null && saved.isNotEmpty) return saved;
     return 'Confinement Centre';
   }
 
   void _unavailable(String feature) {
-    debugPrint('[ProviderHome] $feature selected; screen not connected yet.');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature is not available yet.')),
+    ConfinementLogger.info(
+      'HOME.NAVIGATION',
+      'Unconnected feature selected: $feature',
     );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('$feature is not available yet.')));
   }
 
   void _onNavTap(int index) {
+    ConfinementLogger.info('HOME.NAVIGATION', 'Bottom tab selected: $index');
     if (index == 2) {
       setState(() => _selectedIndex = 2);
       return;
     }
     if (index == 3) {
-      _showProfileOptions();
+      _openModule(const ProviderProfileScreen());
       return;
     }
-    _unavailable(index == 0 ? 'Bookings' : 'Packages');
-  }
-
-  Future<void> _showProfileOptions() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Provider Profile',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _navy)),
-              const SizedBox(height: 6),
-              Text(_centreName, style: const TextStyle(color: _grey)),
-              const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.logout_rounded, color: _darkPink),
-                title: const Text('Log Out'),
-                enabled: !_signingOut,
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _confirmLogout();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _confirmLogout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Log Out'),
-        content: const Text('Are you sure you want to log out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Log Out', style: TextStyle(color: _darkPink)),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _signingOut = true);
-    debugPrint('[ProviderHome] Logout requested.');
-    try {
-      await Supabase.instance.client.auth.signOut();
-      debugPrint('[ProviderHome] Logout successful.');
-      // The app-level auth listener should route signed-out users to Login.
-      if (mounted) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      }
-    } catch (error) {
-      debugPrint('[ProviderHome] Logout failed: $error');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Unable to log out. Please try again.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _signingOut = false);
+    if (index == 0) {
+      _openModule(const ConfinementBookingsScreen());
+    } else if (index == 1) {
+      _openModule(const ConfinementPackagesScreen());
     }
   }
 
@@ -163,7 +180,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final padding = (constraints.maxWidth * 0.05).clamp(16.0, 22.0);
+                  final padding = (constraints.maxWidth * 0.05).clamp(
+                    16.0,
+                    22.0,
+                  );
                   return SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
                     padding: EdgeInsets.fromLTRB(padding, 15, padding, 24),
@@ -174,6 +194,45 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _buildHeader(),
+                            if (_loadingDashboard) ...[
+                              const SizedBox(height: 10),
+                              const LinearProgressIndicator(
+                                minHeight: 2,
+                                color: _darkPink,
+                              ),
+                            ],
+                            if (_dashboardError != null) ...[
+                              const SizedBox(height: 8),
+                              Material(
+                                color: const Color(0xFFFFF1F7),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.info_outline,
+                                        color: _darkPink,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          _dashboardError!,
+                                          style: const TextStyle(
+                                            color: _navy,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: _loadDashboard,
+                                        child: const Text('Retry'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 16),
                             const Divider(color: _border, height: 1),
                             const SizedBox(height: 18),
@@ -187,16 +246,27 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
                             const SizedBox(height: 22),
                             Row(
                               children: [
-                                Expanded(child: _sectionTitle('Recent Bookings')),
+                                Expanded(
+                                  child: _sectionTitle('Recent Bookings'),
+                                ),
                                 TextButton(
-                                  onPressed: () => _unavailable('Bookings'),
+                                  onPressed: () => _openModule(
+                                    const ConfinementBookingsScreen(),
+                                  ),
                                   style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
                                     minimumSize: const Size(0, 30),
                                     foregroundColor: _darkPink,
                                   ),
-                                  child: const Text('View All',
-                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                  child: const Text(
+                                    'View All',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
@@ -225,27 +295,50 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Welcome Back,',
-                  style: TextStyle(color: _navy, fontSize: 20, fontWeight: FontWeight.w800, height: 1.1)),
+              const Text(
+                'Welcome Back,',
+                style: TextStyle(
+                  color: _navy,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                ),
+              ),
               const SizedBox(height: 2),
-              Text(_centreName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: _darkPink, fontSize: 20, fontWeight: FontWeight.w800, height: 1.15)),
+              Text(
+                _centreName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _darkPink,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                ),
+              ),
               const SizedBox(height: 5),
-              const Text('Confinement Centre Provider',
-                  style: TextStyle(color: _grey, fontSize: 11, fontWeight: FontWeight.w500)),
+              const Text(
+                'Confinement Centre Provider',
+                style: TextStyle(
+                  color: _grey,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ],
           ),
         ),
         IconButton(
           tooltip: 'Notifications',
           onPressed: () => _unavailable('Notifications'),
-          icon: const Icon(Icons.notifications_none_rounded, color: _darkPink, size: 24),
+          icon: const Icon(
+            Icons.notifications_none_rounded,
+            color: _darkPink,
+            size: 24,
+          ),
         ),
         InkWell(
-          onTap: _showProfileOptions,
+          onTap: () => _openModule(const ProviderProfileScreen()),
           borderRadius: BorderRadius.circular(24),
           child: const CircleAvatar(
             radius: 18,
@@ -258,11 +351,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
   }
 
   Widget _sectionTitle(String text) => Text(
-        text,
-        style: const TextStyle(
-          color: Color(0xFF282228), fontSize: 15.5, fontWeight: FontWeight.w800,
-        ),
-      );
+    text,
+    style: const TextStyle(
+      color: Color(0xFF282228),
+      fontSize: 15.5,
+      fontWeight: FontWeight.w800,
+    ),
+  );
 
   Widget _bookingOverview() {
     return Row(
@@ -270,7 +365,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
         Expanded(
           child: _statCard(
             label: 'Pending Bookings',
-            value: widget.pendingBookings,
+            value: _metricValue('pending_bookings', widget.pendingBookings),
             icon: Icons.access_time_rounded,
             iconColor: _purple,
             gradient: const [Color(0xFFF4E6FB), Color(0xFFEADDF8)],
@@ -280,7 +375,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
         Expanded(
           child: _statCard(
             label: 'Confirmed Bookings',
-            value: widget.confirmedBookings,
+            value: _metricValue('confirmed_bookings', widget.confirmedBookings),
             icon: Icons.check_circle_outline_rounded,
             iconColor: const Color(0xFF389B86),
             gradient: const [Color(0xFFE3FAF6), _mint],
@@ -301,7 +396,11 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
       constraints: const BoxConstraints(minHeight: 112),
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: gradient),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradient,
+        ),
         borderRadius: BorderRadius.circular(13),
       ),
       child: Column(
@@ -311,15 +410,27 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(label,
-                    style: const TextStyle(color: _grey, fontSize: 11, fontWeight: FontWeight.w600)),
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: _grey,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
               Icon(icon, size: 19, color: iconColor),
             ],
           ),
           const SizedBox(height: 16),
-          Text(value?.toString() ?? '—',
-              style: const TextStyle(color: _navy, fontSize: 24, fontWeight: FontWeight.w800)),
+          Text(
+            value?.toString() ?? '—',
+            style: const TextStyle(
+              color: _navy,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
         ],
       ),
     );
@@ -333,7 +444,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(13),
         border: Border.all(color: _border),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.035), blurRadius: 9, offset: const Offset(0, 2))],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.035),
+            blurRadius: 9,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -342,7 +459,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
               icon: Icons.volunteer_activism_outlined,
               iconColor: _darkPink,
               iconBackground: const Color(0xFFFCE4F0),
-              value: widget.activePackages,
+              value: _metricValue('active_packages', widget.activePackages),
               label: 'Active Packages',
             ),
           ),
@@ -352,7 +469,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
               icon: Icons.bed_outlined,
               iconColor: _purple,
               iconBackground: _lavender,
-              value: widget.capacityLeft,
+              value: _metricValue('capacity_left', widget.capacityLeft),
               label: 'Capacity Left',
             ),
           ),
@@ -373,22 +490,37 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
         Container(
           width: 34,
           height: 34,
-          decoration: BoxDecoration(color: iconBackground, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: iconBackground,
+            shape: BoxShape.circle,
+          ),
           child: Icon(icon, size: 19, color: iconColor),
         ),
         const SizedBox(height: 6),
-        Text(value?.toString() ?? '—',
-            style: const TextStyle(color: _navy, fontSize: 22, fontWeight: FontWeight.w800)),
+        Text(
+          value?.toString() ?? '—',
+          style: const TextStyle(
+            color: _navy,
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         const SizedBox(height: 2),
-        Text(label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: _grey, fontSize: 10.5, fontWeight: FontWeight.w500)),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: _grey,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ],
     );
   }
 
   Widget _recentBookings() {
-    if (widget.recentBookings.isEmpty) {
+    if (_recentBookingItems.isEmpty) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
@@ -401,25 +533,33 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
           children: [
             Icon(Icons.event_note_outlined, size: 26, color: _purple),
             SizedBox(height: 8),
-            Text('No recent bookings to display',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _navy, fontSize: 12, fontWeight: FontWeight.w700)),
+            Text(
+              'No recent bookings to display',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _navy,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             SizedBox(height: 4),
-            Text('Bookings will appear here when connected.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _grey, fontSize: 10.5)),
+            Text(
+              'Bookings will appear here when connected.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _grey, fontSize: 10.5),
+            ),
           ],
         ),
       );
     }
     return Column(
-      children: widget.recentBookings.take(3).map((booking) {
+      children: _recentBookingItems.map((booking) {
         final status = booking.status.trim().toLowerCase();
         final stripe = status == 'confirmed'
             ? _purple
             : status == 'pending'
-                ? _darkPink
-                : const Color(0xFF8B8793);
+            ? _darkPink
+            : const Color(0xFF8B8793);
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Material(
@@ -427,7 +567,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
             borderRadius: BorderRadius.circular(13),
             child: InkWell(
               borderRadius: BorderRadius.circular(13),
-              onTap: () => _unavailable('Booking details'),
+              onTap: () => _openModule(const ConfinementBookingsScreen()),
               child: Container(
                 decoration: BoxDecoration(
                   border: Border.all(color: _border),
@@ -444,22 +584,37 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(booking.customerName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: _navy, fontSize: 13, fontWeight: FontWeight.w700)),
+                              Text(
+                                booking.customerName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: _navy,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                               const SizedBox(height: 6),
-                              _bookingDetail(Icons.favorite_border_rounded, booking.packageName),
+                              _bookingDetail(
+                                Icons.favorite_border_rounded,
+                                booking.packageName,
+                              ),
                               const SizedBox(height: 4),
-                              _bookingDetail(Icons.calendar_today_outlined, booking.dateRange),
+                              _bookingDetail(
+                                Icons.calendar_today_outlined,
+                                booking.dateRange,
+                              ),
                             ],
                           ),
                         ),
                       ),
                       const Padding(
                         padding: EdgeInsets.only(right: 12),
-                        child: Icon(Icons.chevron_right_rounded, color: _grey, size: 22),
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          color: _grey,
+                          size: 22,
+                        ),
                       ),
                     ],
                   ),
@@ -478,10 +633,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
         Icon(icon, color: _grey, size: 12),
         const SizedBox(width: 5),
         Expanded(
-          child: Text(text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: _grey, fontSize: 10.5)),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: _grey, fontSize: 10.5),
+          ),
         ),
       ],
     );
@@ -492,7 +649,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         border: const Border(top: BorderSide(color: Color(0xFFF2EFF2))),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.035), blurRadius: 10, offset: const Offset(0, -3))],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.035),
+            blurRadius: 10,
+            offset: const Offset(0, -3),
+          ),
+        ],
       ),
       child: SafeArea(
         top: false,
@@ -515,7 +678,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
     final selected = _selectedIndex == index;
     return Expanded(
       child: InkWell(
-        onTap: _signingOut ? null : () => _onNavTap(index),
+        onTap: () => _onNavTap(index),
         child: Center(
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
@@ -525,19 +688,32 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
               color: selected ? _darkPink : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               boxShadow: selected
-                  ? [BoxShadow(color: _pink.withValues(alpha: 0.18), blurRadius: 8, offset: const Offset(0, 3))]
+                  ? [
+                      BoxShadow(
+                        color: _pink.withValues(alpha: 0.18),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ]
                   : null,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, color: selected ? Colors.white : const Color(0xFF5C505A), size: 20),
+                Icon(
+                  icon,
+                  color: selected ? Colors.white : const Color(0xFF5C505A),
+                  size: 20,
+                ),
                 const SizedBox(height: 3),
-                Text(label,
-                    style: TextStyle(
-                        color: selected ? Colors.white : const Color(0xFF5C505A),
-                        fontSize: 9,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? Colors.white : const Color(0xFF5C505A),
+                    fontSize: 9,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
               ],
             ),
           ),
