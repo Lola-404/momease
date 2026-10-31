@@ -589,11 +589,15 @@ class _MomEaseAppState extends State<MomEaseApp> {
             return;
           }
 
+          // A verified Supabase passwordRecovery event is sufficient
+          // to identify this as a recovery flow, even when Android
+          // delivers the URI before/after the auth event.
+          _passwordRecoveryLinkReceived = true;
           _passwordRecoveryAuthorized = true;
 
           debugPrint(
             '[RESET PASSWORD] '
-            'Recovery session validated.',
+            'Recovery session validated; navigation requested.',
           );
 
           _tryOpenResetPasswordScreen();
@@ -758,11 +762,12 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
       if (_passwordRecoveryAttempt >= 4 &&
           validSession &&
+          _passwordRecoveryAuthorized &&
           !_providerInvitationPending) {
         debugPrint(
           '[RESET PASSWORD] '
-          'Valid session available after recovery '
-          'deep link. Applying resume fallback.',
+          'Verified recovery session available after '
+          'deep link. Applying resume retry.',
         );
 
         _passwordRecoveryAuthorized = true;
