@@ -1,3 +1,4 @@
+import 'sos_push_service.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -195,6 +196,7 @@ class AuthService {
     debugPrint('[AUTH] Logout started.');
 
     try {
+      await SosPushService.beforeLogout();
       await _supabase.auth.signOut().timeout(_authRequestTimeout);
 
       debugPrint('[AUTH] Logout completed successfully.');

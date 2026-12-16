@@ -1,5 +1,8 @@
+import '../notifications/care_notification_screen.dart';
+import 'dart:async';
 import '../../controllers/confinement_logger.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../controllers/confinement_controller.dart';
 import '../../models/confinement_models.dart';
 import '../confinement/bookings_screen.dart';
@@ -46,7 +49,7 @@ class ProviderHomeScreen extends StatefulWidget {
   State<ProviderHomeScreen> createState() => _ProviderHomeScreenState();
 }
 
-class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
+class _ProviderHomeScreenState extends State<ProviderHomeScreen> with WidgetsBindingObserver {
   static const Color _navy = Color(0xFF17214A);
   static const Color _pink = Color(0xFFF52E91);
   static const Color _darkPink = Color(0xFFD91C78);
@@ -58,7 +61,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
 
   int _selectedIndex = 2;
   bool _loadingDashboard = true;
+  bool _fetchingDashboard = false;
+  Timer? _dashboardTimer;
   String? _dashboardError;
+  String? _providerName;
   Map<String, dynamic>? _dashboard;
   List<ConfinementBooking> _latestBookings = const [];
   final ConfinementController _confinement = ConfinementController();
@@ -68,14 +74,56 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
     super.initState();
     ConfinementLogger.info('HOME.INIT', 'Provider homepage initialized');
     _loadDashboard();
+    _loadProviderName();
+    WidgetsBinding.instance.addObserver(this);
+    _dashboardTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _loadDashboard(silent: true);
+      }
+    });
   }
 
-  Future<void> _loadDashboard() async {
-    if (!mounted) return;
-    setState(() {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && ModalRoute.of(context)?.isCurrent == true) _loadDashboard(silent: true);
+  }
+
+  @override
+  void dispose() {
+    _dashboardTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _loadProviderName() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final account = await Supabase.instance.client
+          .from('user_accounts')
+          .select('full_name')
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (!mounted) return;
+      final name = account?['full_name']?.toString().trim();
+      setState(() {
+        _providerName = (name != null && name.isNotEmpty) ? name : null;
+      });
+      ConfinementLogger.info('HOME.PROVIDER_NAME', 'Provider name loaded');
+    } catch (error, stack) {
+      ConfinementLogger.error('HOME.PROVIDER_NAME', error, stack);
+    }
+  }
+
+  Future<void> _loadDashboard({bool silent = false}) async {
+    if (!mounted || _fetchingDashboard) return;
+    _fetchingDashboard = true;
+    if (!silent || _dashboard == null) {
+      setState(() {
       _loadingDashboard = true;
       _dashboardError = null;
     });
+    }
     ConfinementLogger.info('HOME.DASHBOARD', 'Loading dashboard and bookings');
     try {
       final data = await Future.wait<dynamic>([
@@ -87,6 +135,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
         _dashboard = Map<String, dynamic>.from(data[0] as Map);
         _latestBookings = data[1] as List<ConfinementBooking>;
         _loadingDashboard = false;
+        _dashboardError = null;
       });
       ConfinementLogger.success('HOME.DASHBOARD', 'Dashboard loaded');
     } catch (error, stack) {
@@ -94,8 +143,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
       if (!mounted) return;
       setState(() {
         _loadingDashboard = false;
-        _dashboardError = 'Unable to load provider data. Tap Retry.';
+        _dashboardError = 'Unable to update provider data. Displayed counts may be outdated.';
       });
+    } finally {
+      _fetchingDashboard = false;
     }
   }
 
@@ -131,7 +182,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => destination));
     ConfinementLogger.info('HOME.NAVIGATION', 'Returned from module');
-    if (mounted) await _loadDashboard();
+    if (mounted) {
+      await _loadDashboard();
+      await _loadProviderName();
+    }
   }
 
   String get _centreName {
@@ -156,6 +210,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
     ConfinementLogger.info('HOME.NAVIGATION', 'Bottom tab selected: $index');
     if (index == 2) {
       setState(() => _selectedIndex = 2);
+      _loadDashboard(silent: true);
       return;
     }
     if (index == 3) {
@@ -239,6 +294,11 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
                             _sectionTitle('Booking Overview'),
                             const SizedBox(height: 10),
                             _bookingOverview(),
+                            if (_dashboard != null) ...[
+                              const SizedBox(height: 8),
+                              Text('Total bookings: ${_dashboard!['total_bookings'] ?? '—'}  ·  Checked in: ${_dashboard!['checked_in_bookings'] ?? '—'}  ·  Completed: ${_dashboard!['completed_bookings'] ?? '—'}',
+                                style: const TextStyle(color: _grey, fontSize: 11),),
+                            ],
                             const SizedBox(height: 22),
                             _sectionTitle('Package Overview'),
                             const SizedBox(height: 10),
@@ -306,7 +366,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
               ),
               const SizedBox(height: 2),
               Text(
-                _centreName,
+                _providerName ?? 'Provider',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -330,7 +390,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
         ),
         IconButton(
           tooltip: 'Notifications',
-          onPressed: () => _unavailable('Notifications'),
+          onPressed: () => _openModule(const CareNotificationScreen()),
           icon: const Icon(
             Icons.notifications_none_rounded,
             color: _darkPink,
@@ -470,7 +530,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
               iconColor: _purple,
               iconBackground: _lavender,
               value: _metricValue('capacity_left', widget.capacityLeft),
-              label: 'Capacity Left',
+              label: 'Package Places Left Today',
             ),
           ),
         ],
@@ -544,7 +604,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
             ),
             SizedBox(height: 4),
             Text(
-              'Bookings will appear here when connected.',
+              'New customer bookings will appear here.',
               textAlign: TextAlign.center,
               style: TextStyle(color: _grey, fontSize: 10.5),
             ),
@@ -557,7 +617,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
         final status = booking.status.trim().toLowerCase();
         final stripe = status == 'confirmed'
             ? _purple
-            : status == 'pending'
+            : (status == 'pending_payment' || status == 'processing_payment')
             ? _darkPink
             : const Color(0xFF8B8793);
         return Padding(

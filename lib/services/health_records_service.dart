@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -25,15 +24,11 @@ class HealthRecordsService {
     }
   }
 
-  Future<List<HealthRecord>> list() async {
+  Future<List<HealthRecord>> list({String? patientId}) async {
     _log('List started');
-    final rows = await _client
-        .from('health_records')
-        .select()
-        .eq('user_id', _uid)
-        .order('created_at', ascending: false);
+    final rows = (await _client.rpc('unified_health_records', params: {'p_patient': patientId ?? _uid})) as List;
     _log('List completed | count=${rows.length}');
-    return rows.map((r) => HealthRecord.fromJson(r)).toList();
+    return rows.map((r) => HealthRecord.fromJson(Map<String,dynamic>.from(r as Map))).toList();
   }
 
   Future<void> upload({
@@ -43,6 +38,7 @@ class HealthRecordsService {
     required Uint8List bytes,
     String? notes,
     DateTime? checkupDate,
+    String? patientId, int? appointmentId,
   }) async {
     final uid = _uid;
     final id = _newUuid();
@@ -53,7 +49,9 @@ class HealthRecordsService {
       'jpg' || 'jpeg' => 'image/jpeg',
       _ => throw ArgumentError('Unsupported file type'),
     };
-    final path = '$uid/$id.$ext';
+    final owner = patientId ?? uid;
+    if (owner != uid && appointmentId == null) throw StateError('Select an appointment.');
+    final path = owner == uid ? '$uid/$id.$ext' : '$owner/$uid/$appointmentId/$id.$ext';
     var uploaded = false;
     var stage = 'storage upload';
 
@@ -72,7 +70,10 @@ class HealthRecordsService {
       stage = 'database insert';
       await _client.from('health_records').insert({
         'id': id,
-        'user_id': uid,
+        'user_id': owner,
+        'uploaded_by': uid,
+        'uploaded_by_role': owner == uid ? 'pregnant_woman' : 'doctor',
+        'appointment_id': appointmentId,
         'title': title.trim(),
         'record_type': recordType,
         'notes': (notes ?? '').trim().isEmpty ? null : notes!.trim(),
@@ -110,7 +111,7 @@ class HealthRecordsService {
     DateTime? checkupDate,
   }) async {
     final uid = _uid;
-    if (record.userId != uid) throw StateError('Access denied.');
+    if (record.uploadedBy != uid || (record.doctorUploaded && record.storageBucket != bucket)) throw StateError('Access denied.');
     _log('Update started');
     await _client
         .from('health_records')
@@ -121,27 +122,26 @@ class HealthRecordsService {
           'checkup_date': checkupDate == null ? null : _dateOnly(checkupDate),
         })
         .eq('id', record.id)
-        .eq('user_id', uid)
+        .eq('uploaded_by', uid)
         .select('id')
         .single();
     _log('Update completed');
   }
 
   Future<String> signedUrl(HealthRecord record) async {
-    if (record.userId != _uid) throw StateError('Access denied.');
     _log('Preview URL requested');
-    return _client.storage.from(bucket).createSignedUrl(record.filePath, 120);
+    return _client.storage.from(record.storageBucket).createSignedUrl(record.filePath, 120);
   }
 
   Future<void> delete(HealthRecord record) async {
-    if (record.userId != _uid) throw StateError('Access denied.');
+    if (record.userId != _uid || record.doctorUploaded || record.storageBucket != bucket) throw StateError('Access denied.');
     _log('Delete started');
     // Metadata deletion and Storage deletion are not atomic.
     await _client
         .from('health_records')
         .delete()
         .eq('id', record.id)
-        .eq('user_id', _uid);
+        .eq('user_id', _uid).select('id').single();
     _log('Metadata deleted');
     await _client.storage.from(bucket).remove([record.filePath]);
     _log('Storage delete completed');

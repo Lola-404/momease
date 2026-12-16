@@ -1,11 +1,21 @@
+import 'services/medication_service.dart';
+import 'screens/pregnant_woman/medication_reminder_screen.dart';
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/supabase_config.dart';
 import 'services/premium_service.dart';
+import 'services/sos_push_service.dart';
+import 'services/education_post_links.dart';
+import 'models/education_model.dart';
+import 'screens/pregnant_woman/education_detail_screen.dart';
+import 'widgets/snackbar.dart';
+import 'widgets/confirmation_dialog.dart';
 
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/provider_set_password_screen.dart';
@@ -28,6 +38,9 @@ Future<void> main() async {
   debugPrint('[APP] Supabase initialized successfully.');
 
   runApp(const MomEaseApp());
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(SosPushService.initialize());
+  });
 }
 
 // ===============================================================
@@ -41,12 +54,26 @@ class MomEaseApp extends StatefulWidget {
   State<MomEaseApp> createState() => _MomEaseAppState();
 }
 
-class _MomEaseAppState extends State<MomEaseApp> {
+class _MomEaseAppState extends State<MomEaseApp> with WidgetsBindingObserver {
   // =============================================================
   // NAVIGATION
   // =============================================================
 
-  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  Timer? _medicationTimer;
+  bool _medicationChecking=false;
+  Future<void> _checkMedication() async {
+    if(!mounted || _medicationChecking || WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed || _supabase.auth.currentUser==null || _supabase.auth.currentSession?.isExpired!=false || _providerInvitationPending || _passwordRecoveryLinkReceived)return;
+    final ctx=_navigatorKey.currentContext;
+    if(ctx==null)return;
+    final uid=_supabase.auth.currentUser!.id;
+    _medicationChecking=true;
+    try {
+      final rows=await MedicationService.due();
+      if(rows.isNotEmpty && mounted && ctx.mounted && _supabase.auth.currentUser?.id==uid && WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed) await showMedicationIntake(ctx,rows.first);
+    } catch (_) { /* Retry on the next foreground check. */ }
+    finally {_medicationChecking=false;}
+  }
+  final GlobalKey<NavigatorState> _navigatorKey = SosPushService.navigator;
 
   // =============================================================
   // SUPABASE
@@ -65,6 +92,22 @@ class _MomEaseAppState extends State<MomEaseApp> {
   StreamSubscription<Uri>? _appLinksSubscription;
 
   static const String _callbackScheme = 'io.momease.app';
+
+  // Learn Hub shared posts. Kept separate from authentication and payment links.
+  String? _pendingLearnResourceId;
+  Timer? _pendingLearnTimer;
+  bool _openingLearnResource = false;
+  bool _checkingSharedClipboard = false;
+  bool _showingClipboardPrompt = false;
+
+  // A clipboard COPY EVENT, not a post ID, is marked handled.
+  // Android ClipDescription timestamp changes on a new copy, even if its text
+  // is identical. On devices without a timestamp, use the manual Home action.
+  static const MethodChannel _clipboardEvents =
+      MethodChannel('com.example.momease/clipboard_links');
+  static const String _lastClipboardEventKey =
+      'momease_last_handled_clipboard_event_v2';
+
 
   // =============================================================
   // AUTH CALLBACK
@@ -156,9 +199,107 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
     debugPrint('[APP] MomEase application initialized.');
 
+    WidgetsBinding.instance.addObserver(this);
+
     _listenToAuthChanges();
 
     _initializeDeepLinks();
+    _medicationTimer=Timer.periodic(const Duration(seconds: 15),(_)=>unawaited(_checkMedication()));
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_checkCopiedPostLink());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_checkCopiedPostLink());
+      unawaited(_checkMedication());
+    }
+  }
+
+  // A clipboard prompt must never appear on the Login screen or without
+  // a valid authenticated session. Never mark an event handled while logged out.
+  bool get _canPromptForCopiedPost {
+    final session = _supabase.auth.currentSession;
+    return session != null &&
+        !session.isExpired &&
+        _supabase.auth.currentUser != null;
+  }
+
+  // Only prompt once per actual clipboard copy event. A resumed app or a
+  // reopened screen does not represent another copy. The explicit Home button
+  // can always open the currently copied post without prompting.
+  Future<void> _checkCopiedPostLink() async {
+    if (!mounted || !_canPromptForCopiedPost ||
+        _checkingSharedClipboard || _showingClipboardPrompt ||
+        _pendingLearnResourceId != null || _openingLearnResource ||
+        _providerInvitationPending || _passwordRecoveryLinkReceived ||
+        _handlingPayPalCallback) {
+      return;
+    }
+
+    _checkingSharedClipboard = true;
+    try {
+      final snapshot = await _clipboardEvents.invokeMapMethod<String, dynamic>(
+        'getClipboardSnapshot',
+      );
+      if (!mounted || !_canPromptForCopiedPost || snapshot == null) return;
+      final copiedText = (snapshot['text'] ?? '').toString().trim();
+      if (copiedText.isEmpty) return;
+      final resourceId = EducationPostLinks.resourceIdFromText(copiedText);
+      if (resourceId == null) return;
+
+      // Android 8+ provides the clipboard item's timestamp. This is not
+      // a polling timer and does not require a background clipboard service.
+      final copiedAt = snapshot['timestamp'];
+      final timestamp = copiedAt is num ? copiedAt.toInt() : 0;
+      final eventId = timestamp > 0
+          ? 'copy:$timestamp:$resourceId'
+          : 'fallback:$resourceId';
+      if (!mounted || !_canPromptForCopiedPost ||
+          _pendingLearnResourceId != null ||
+          _providerInvitationPending || _passwordRecoveryLinkReceived ||
+          _handlingPayPalCallback) {
+        return;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted || !_canPromptForCopiedPost ||
+          prefs.getString(_lastClipboardEventKey) == eventId) {
+        return;
+      }
+      final dialogContext = _navigatorKey.currentContext;
+      if (dialogContext == null || !_canPromptForCopiedPost) return;
+
+      // A failed persistence write should not lead to repeated prompts.
+      if (!await prefs.setString(_lastClipboardEventKey, eventId)) return;
+      if (!mounted || !_canPromptForCopiedPost) return;
+      _showingClipboardPrompt = true;
+      debugPrint('[LEARN LINK] New clipboard event detected.');
+      final shouldOpen = await MomEaseConfirmationDialog.show(
+        dialogContext,
+        title: 'Open shared post?',
+        message: 'A MomEase Learn post link was copied. '
+            'Would you like to view it?',
+        confirmText: 'View post',
+        cancelText: 'Not now',
+      );
+      if (mounted && shouldOpen && _canPromptForCopiedPost &&
+          !_providerInvitationPending &&
+          !_passwordRecoveryLinkReceived && !_handlingPayPalCallback) {
+        _pendingLearnResourceId = resourceId;
+        _tryOpenSharedLearnResource();
+      }
+    } on PlatformException catch (error) {
+      debugPrint('[LEARN LINK] Clipboard unavailable: ${error.code}');
+    } catch (error) {
+      debugPrint('[LEARN LINK] Clipboard check failed: ${error.runtimeType}');
+    } finally {
+      _checkingSharedClipboard = false;
+      _showingClipboardPrompt = false;
+    }
   }
 
   // =============================================================
@@ -223,6 +364,15 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
   void _handleIncomingLink(Uri uri) {
     if (!mounted) return;
+
+    // Handle only Learn Hub post URLs here; all other callbacks continue
+    // through the original PayPal / invitation / recovery handlers below.
+    final learnId = EducationPostLinks.resourceIdFromUri(uri);
+    if (learnId != null) {
+      _pendingLearnResourceId = learnId;
+      _tryOpenSharedLearnResource();
+      return;
+    }
 
     // Never log the complete callback URL because it may contain
     // authentication or payment information.
@@ -341,6 +491,81 @@ class _MomEaseAppState extends State<MomEaseApp> {
     );
 
     // Existing email verification remains independent.
+  }
+
+  // Learn post navigation never removes other routes or changes auth state.
+  void _tryOpenSharedLearnResource() {
+    if (!mounted || _openingLearnResource || _pendingLearnResourceId == null ||
+        _providerInvitationPending || _passwordRecoveryLinkReceived ||
+        _handlingPayPalCallback) {
+      return;
+    }
+    if (_supabase.auth.currentSession == null ||
+        _navigatorKey.currentState == null) {
+      // Preserve the pending post until an authenticated session is ready.
+      _pendingLearnTimer ??= Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted || _pendingLearnResourceId == null) {
+          timer.cancel();
+          _pendingLearnTimer = null;
+          return;
+        }
+        if (_supabase.auth.currentSession != null &&
+            !_providerInvitationPending && !_passwordRecoveryLinkReceived &&
+            !_handlingPayPalCallback && _navigatorKey.currentState != null) {
+          timer.cancel();
+          _pendingLearnTimer = null;
+          _tryOpenSharedLearnResource();
+        }
+      });
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openSharedLearnResource());
+    });
+  }
+
+  Future<void> _openSharedLearnResource() async {
+    if (!mounted || _openingLearnResource || _pendingLearnResourceId == null ||
+        _providerInvitationPending || _passwordRecoveryLinkReceived ||
+        _handlingPayPalCallback) {
+      return;
+    }
+    final id = _pendingLearnResourceId!;
+    _pendingLearnResourceId = null;
+    _pendingLearnTimer?.cancel();
+    _pendingLearnTimer = null;
+    _openingLearnResource = true;
+    try {
+      final row = await _supabase.from('educational_resources').select()
+          .eq('resource_id', id).eq('status', 'published').maybeSingle();
+      if (!mounted) return;
+      final navigator = _navigatorKey.currentState;
+      final context = _navigatorKey.currentContext;
+      if (row == null) {
+        if (context != null) {
+          MomEaseSnackBar.showError(context,
+              message: 'This learning post is unavailable.');
+        }
+      } else if (navigator != null && !_providerInvitationPending &&
+          !_passwordRecoveryLinkReceived && !_handlingPayPalCallback &&
+          _supabase.auth.currentSession != null) {
+        await navigator.push(MaterialPageRoute<void>(
+          builder: (_) => EducationDetailScreen(
+            resource: EducationResource.fromJson(row),
+          ),
+        ));
+      }
+    } catch (error) {
+      debugPrint('[LEARN LINK] Unable to open post: ${error.runtimeType}');
+      final context = _navigatorKey.currentContext;
+      if (mounted && context != null) {
+        MomEaseSnackBar.showError(context,
+            message: 'Unable to open learning post.');
+      }
+    } finally {
+      _openingLearnResource = false;
+      if (_pendingLearnResourceId != null) _tryOpenSharedLearnResource();
+    }
   }
 
   // =============================================================
@@ -644,6 +869,22 @@ class _MomEaseAppState extends State<MomEaseApp> {
           unawaited(_checkProviderInvitationAccount());
 
           return;
+        }
+
+        // On a fresh sign-in, offer a not-yet-handled copied Learn post.
+        // This check is a no-op for logged-out or expired sessions.
+        if (event == AuthChangeEvent.signedIn &&
+            session != null && !session.isExpired &&
+            !_providerInvitationPending && !_passwordRecoveryLinkReceived) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_checkCopiedPostLink());
+          });
+        }
+
+        // A shared Learn link can open only after login has a valid session.
+        if (session != null && !session.isExpired &&
+            _pendingLearnResourceId != null) {
+          _tryOpenSharedLearnResource();
         }
 
         // -------------------------------------------------------
@@ -1318,6 +1559,7 @@ class _MomEaseAppState extends State<MomEaseApp> {
       _providerPasswordSetupCompleted = true;
 
       if (_supabase.auth.currentSession != null) {
+        await SosPushService.beforeLogout();
         await _supabase.auth.signOut();
 
         debugPrint(
@@ -1398,10 +1640,15 @@ class _MomEaseAppState extends State<MomEaseApp> {
 
   @override
   void dispose() {
+    _medicationTimer?.cancel();
     debugPrint(
       '[APP] '
       'Disposing application listeners.',
     );
+
+    WidgetsBinding.instance.removeObserver(this);
+
+    _pendingLearnTimer?.cancel();
 
     _authSubscription.cancel();
 

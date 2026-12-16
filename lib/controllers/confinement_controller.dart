@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import '../services/confinement_package_photo_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/confinement_models.dart';
 import 'confinement_logger.dart';
@@ -72,9 +74,12 @@ class ConfinementController {
     required String services,
     required String availability,
     required String status,
+    Uint8List? photoBytes,
+    String? photoName,
   }) => _logged(id == null ? 'PACKAGE.CREATE' : 'PACKAGE.UPDATE', () async {
+    final photoPath = photoBytes == null ? null : await ConfinementPackagePhotoService().upload(photoBytes, photoName ?? '');
     await _db.rpc(
-      'conf_package_save',
+      photoPath == null ? 'conf_package_save' : 'conf_package_save_with_cover',
       params: {
         'p_id': id,
         'p_name': name,
@@ -87,6 +92,7 @@ class ConfinementController {
         'p_services': services,
         'p_availability': availability,
         'p_status': status,
+        'p_cover_path': ?photoPath,
       },
     );
   });
@@ -119,19 +125,6 @@ class ConfinementController {
           params: {'p_package': packageId, 'p_start': _date(start)},
         );
         return id.toString();
-      });
-
-  // DEMO SIMULATION ONLY: not proof of real payment.
-  Future<void> confirmDemoPayment(String bookingId) =>
-      _logged('PAYMENT.DEMO_CONFIRM', () async {
-        ConfinementLogger.info(
-          'PAYMENT.DEMO_CONFIRM',
-          'Demo simulation only; no real funds transferred',
-        );
-        await _db.rpc(
-          'conf_demo_confirm_payment',
-          params: {'p_booking': bookingId},
-        );
       });
 
   static String _date(DateTime d) =>

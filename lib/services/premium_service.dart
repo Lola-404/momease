@@ -97,100 +97,10 @@ class PremiumService {
   // ============================================================
 
   Future<bool> isPremiumActive() async {
-    debugPrint(
-      '[PREMIUM] Checking current Premium status.',
-    );
-
-    try {
-      final User? user = _supabase.auth.currentUser;
-
-      if (user == null) {
-        debugPrint(
-          '[PREMIUM] Premium check stopped: '
-          'no authenticated user.',
-        );
-
-        return false;
-      }
-
-      final Map<String, dynamic>? profile =
-          await _supabase
-              .from('pregnancy_profiles')
-              .select(
-                'pregnancy_profile_id',
-              )
-              .eq(
-                'user_id',
-                user.id,
-              )
-              .maybeSingle()
-              .timeout(_requestTimeout);
-
-      if (profile == null) {
-        debugPrint(
-          '[PREMIUM] Premium check: '
-          'pregnancy profile not found.',
-        );
-
-        return false;
-      }
-
-      final dynamic subscription =
-          await _supabase
-              .from('package_subscriptions')
-              .select(
-                '''
-                subscription_id,
-                status,
-                package_id,
-                pregnancy_care_packages!inner (
-                  package_name
-                )
-                ''',
-              )
-              .eq(
-                'pregnancy_profile_id',
-                profile['pregnancy_profile_id'],
-              )
-              .eq(
-                'status',
-                'active',
-              )
-              .eq(
-                'pregnancy_care_packages.package_name',
-                'MomEase Full Access',
-              )
-              .maybeSingle()
-              .timeout(_requestTimeout);
-
-      final bool active = subscription != null;
-
-      debugPrint(
-        active
-            ? '[PREMIUM] MomEase Full Access is ACTIVE.'
-            : '[PREMIUM] MomEase Full Access is NOT active.',
-      );
-
-      return active;
-    } on TimeoutException {
-      debugPrint(
-        '[PREMIUM] Premium status check timed out.',
-      );
-
-      rethrow;
-    } catch (error, stackTrace) {
-      debugPrint(
-        '[PREMIUM] Premium status check failed: $error',
-      );
-
-      debugPrintStack(
-        label:
-            '[PREMIUM] Status check stack trace',
-        stackTrace: stackTrace,
-      );
-
-      rethrow;
-    }
+    final uid = _supabase.auth.currentUser?.id;
+    if (uid == null) return false;
+    final result = await _supabase.rpc('momease_has_full_access').timeout(_requestTimeout);
+    return result == true && _supabase.auth.currentUser?.id == uid;
   }
 
   // ============================================================

@@ -611,8 +611,9 @@ class LocationService {
         if (item is! Map<String, dynamic>) continue;
         final geometry = item['geometry'];
         if (geometry is! Map<String, dynamic> ||
-            geometry['location_type'] != 'ROOFTOP')
+            geometry['location_type'] != 'ROOFTOP') {
           continue;
+        }
         final point = geometry['location'];
         if (point is! Map<String, dynamic>) continue;
         final lat = point['lat'];

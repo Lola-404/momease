@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../utils/app_styles.dart';
@@ -732,7 +732,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                         actualBunnyWidth,
                                     fit: BoxFit.contain,
                                     errorBuilder:
-                                        (_, __, ___) {
+                                        (_, _, _) {
                                       return SizedBox(
                                         width:
                                             actualBunnyWidth,
@@ -945,7 +945,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   _backgroundAsset,
                   fit: BoxFit.cover,
                   alignment: Alignment.center,
-                  errorBuilder: (_, __, ___) {
+                  errorBuilder: (_, _, _) {
                     return const ColoredBox(
                       color: Colors.white,
                     );

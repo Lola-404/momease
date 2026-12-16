@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../controllers/confinement_controller.dart';
 import '../../controllers/confinement_logger.dart';
 import '../../models/confinement_models.dart';
 import 'confinement_ui.dart';
 import 'package_form_screen.dart';
+import 'provider_package_details_screen.dart';
 
 class ConfinementPackagesScreen extends StatefulWidget {
   const ConfinementPackagesScreen({super.key});
@@ -15,13 +16,22 @@ class ConfinementPackagesScreen extends StatefulWidget {
 
 class _ConfinementPackagesState extends State<ConfinementPackagesScreen> {
   final ConfinementController ctrl = ConfinementController();
+  final TextEditingController searchController = TextEditingController();
+
   late Future<List<ConfinementPackage>> future;
+  String query = '';
 
   @override
   void initState() {
     super.initState();
     ConfinementLogger.info('PACKAGE.SCREEN', 'Initializing package list');
     future = ctrl.packages();
+  }
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
   }
 
   void refresh() {
@@ -45,21 +55,12 @@ class _ConfinementPackagesState extends State<ConfinementPackagesScreen> {
     if (changed == true) refresh();
   }
 
-  Future<void> archive(
-    ConfinementPackage package, {
-    bool permanent = false,
-  }) async {
+  Future<void> removePackage(ConfinementPackage package) async {
     final yes = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(
-          permanent ? 'Delete package permanently?' : 'Archive package?',
-        ),
-        content: Text(
-          permanent
-              ? 'Only packages without booking history can be permanently removed.'
-              : 'Archived packages are hidden from customers and kept for records.',
-        ),
+        title: const Text('Delete package permanently?'),
+        content: const Text('Only packages without booking history can be permanently removed.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -67,24 +68,18 @@ class _ConfinementPackagesState extends State<ConfinementPackagesScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(permanent ? 'Delete' : 'Archive'),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600),
+            child: const Text('Delete'),
           ),
         ],
       ),
     );
-    if (!mounted) return;
-    if (yes != true) {
-      ConfinementLogger.info('PACKAGE.SCREEN', 'Removal cancelled');
-      return;
-    }
+    if (!mounted || yes != true) return;
 
     try {
-      await ctrl.removePackage(package.id, permanent: permanent);
+      await ctrl.removePackage(package.id, permanent: true);
       if (!mounted) return;
-      ConfUI.success(
-        context,
-        permanent ? 'Package deleted' : 'Package archived',
-      );
+      ConfUI.success(context, 'Package deleted');
       refresh();
     } catch (error, stack) {
       ConfinementLogger.error('PACKAGE.SCREEN', error, stack);
@@ -93,21 +88,31 @@ class _ConfinementPackagesState extends State<ConfinementPackagesScreen> {
     }
   }
 
+  void openDetails(ConfinementPackage package) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProviderPackageDetailsScreen(package: package),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ConfUI.page(
       title: 'Manage Packages',
-      actions: [
-        IconButton(
-          tooltip: 'Refresh',
-          onPressed: refresh,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+            child: _SearchBar(
+              controller: searchController,
+              hintText: 'Search package',
+              onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
             child: Row(
               children: [
                 const Expanded(
@@ -136,7 +141,6 @@ class _ConfinementPackagesState extends State<ConfinementPackagesScreen> {
                 if (snapshot.connectionState != ConnectionState.done) {
                   return const Center(child: CircularProgressIndicator());
                 }
-
                 if (snapshot.hasError) {
                   return Center(
                     child: Padding(
@@ -144,27 +148,21 @@ class _ConfinementPackagesState extends State<ConfinementPackagesScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.error_outline,
-                            size: 40,
-                            color: ConfUI.purple,
-                          ),
+                          const Icon(Icons.error_outline, size: 40, color: ConfUI.purple),
                           const SizedBox(height: 12),
-                          Text(
-                            '${snapshot.error}',
-                            textAlign: TextAlign.center,
-                          ),
-                          TextButton(
-                            onPressed: refresh,
-                            child: const Text('Retry'),
-                          ),
+                          Text('${snapshot.error}', textAlign: TextAlign.center),
+                          TextButton(onPressed: refresh, child: const Text('Retry')),
                         ],
                       ),
                     ),
                   );
                 }
 
-                final packages = snapshot.data ?? <ConfinementPackage>[];
+                final packages = (snapshot.data ?? <ConfinementPackage>[]).where((package) {
+                  final searchSource = '${package.name} ${package.description} ${package.services}'.toLowerCase();
+                  return query.isEmpty || searchSource.contains(query);
+                }).toList();
+
                 if (packages.isEmpty) {
                   return Center(
                     child: SingleChildScrollView(
@@ -172,30 +170,14 @@ class _ConfinementPackagesState extends State<ConfinementPackagesScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Image.asset(
-                            'assets/images/bunny/bunny_hi.png',
-                            height: 105,
-                            errorBuilder: (context, error, stack) => const Icon(
-                              Icons.inventory_2_outlined,
-                              size: 65,
-                              color: ConfUI.purple,
-                            ),
-                          ),
+                          const Icon(Icons.inventory_2_outlined, size: 65, color: ConfUI.purple),
                           const SizedBox(height: 16),
                           const Text(
                             'No packages yet',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: ConfUI.navy,
-                            ),
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ConfUI.navy),
                           ),
                           const SizedBox(height: 10),
-                          ConfUI.button(
-                            'Add your first package',
-                            () => open(),
-                            icon: Icons.add,
-                          ),
+                          ConfUI.button('Add your first package', () => open(), icon: Icons.add),
                         ],
                       ),
                     ),
@@ -208,113 +190,104 @@ class _ConfinementPackagesState extends State<ConfinementPackagesScreen> {
                     await future;
                   },
                   child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
                     itemCount: packages.length,
                     itemBuilder: (context, index) {
                       final package = packages[index];
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 14),
-                        child: ConfUI.card(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      package.name,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w800,
-                                        color: ConfUI.navy,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => openDetails(package),
+                          child: ConfUI.card(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                PackageCoverPhoto(url: package.coverUrl),
+                                const SizedBox(height: 14),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        _cleanText(package.name),
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                          color: ConfUI.navy,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  ConfUI.pill(
-                                    package.status,
-                                    color: package.status == 'active'
-                                        ? Colors.green
-                                        : ConfUI.purple,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 7),
-                              Text(
-                                package.description,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: ConfUI.muted,
-                                  fontSize: 12,
+                                    const SizedBox(width: 8),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        ConfUI.pill(
+                                          package.status,
+                                          color: package.status == 'active' ? Colors.green : ConfUI.purple,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        const Icon(Icons.chevron_right, color: ConfUI.muted),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              const SizedBox(height: 13),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  ConfUI.pill(
-                                    'RM ${package.price.toStringAsFixed(2)}',
-                                  ),
-                                  ConfUI.pill(
-                                    '${package.duration} days',
-                                    color: ConfUI.purple,
-                                  ),
-                                  ConfUI.pill(
-                                    '${package.capacity} capacity',
-                                    color: ConfUI.purple,
-                                  ),
-                                  ConfUI.pill(
-                                    package.availability,
-                                    color: package.availability == 'available'
-                                        ? Colors.green
-                                        : Colors.orange,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                '${ConfUI.date(package.from)} – ${ConfUI.date(package.until)}',
-                                style: const TextStyle(
-                                  color: ConfUI.muted,
-                                  fontSize: 11,
+                                const SizedBox(height: 8),
+                                Text(
+                                  _cleanText(package.description),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: ConfUI.muted, fontSize: 12.5),
                                 ),
-                              ),
-                              const Divider(height: 25),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  OutlinedButton.icon(
-                                    onPressed: () => open(package),
-                                    icon: const Icon(
-                                      Icons.edit_outlined,
-                                      size: 17,
+                                const SizedBox(height: 14),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    ConfUI.pill('RM ${package.price.toStringAsFixed(2)}'),
+                                    ConfUI.pill('${package.duration} days', color: ConfUI.purple),
+                                    ConfUI.pill('${package.capacity} capacity', color: ConfUI.purple),
+                                    ConfUI.pill(
+                                      package.availability,
+                                      color: package.availability == 'available' ? Colors.green : Colors.orange,
                                     ),
-                                    label: const Text('Edit'),
+                                  ],
+                                ),
+                                const SizedBox(height: 13),
+                                Text(
+                                  'Booking window: ${ConfUI.date(package.from)} – ${ConfUI.date(package.until)}',
+                                  style: const TextStyle(
+                                    color: ConfUI.muted,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                  OutlinedButton.icon(
-                                    onPressed: package.status == 'archived'
-                                        ? null
-                                        : () => archive(package),
-                                    icon: const Icon(
-                                      Icons.archive_outlined,
-                                      size: 17,
+                                ),
+                                const Divider(height: 25),
+                                Row(
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Edit package',
+                                      onPressed: () => open(package),
+                                      icon: const Icon(Icons.edit_outlined, color: ConfUI.purple),
                                     ),
-                                    label: const Text('Archive'),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        archive(package, permanent: true),
-                                    icon: const Icon(
-                                      Icons.delete_outline,
-                                      size: 17,
+                                    IconButton(
+                                      tooltip: 'Delete package',
+                                      onPressed: () => removePackage(package),
+                                      icon: Icon(Icons.delete_outline, color: Colors.red.shade700),
                                     ),
-                                    label: const Text('Delete'),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                    const Spacer(),
+                                    Text(
+                                      'Tap card to view details',
+                                      style: TextStyle(
+                                        color: Colors.grey.shade500,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -328,4 +301,62 @@ class _ConfinementPackagesState extends State<ConfinementPackagesScreen> {
       ),
     );
   }
+}
+
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({
+    required this.controller,
+    required this.hintText,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: const Color(0xFFEAE4EB)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: TextField(
+        controller: controller,
+        onChanged: onChanged,
+        decoration: InputDecoration(
+          hintText: hintText,
+          prefixIcon: const Icon(Icons.search, color: ConfUI.muted),
+          suffixIcon: controller.text.isEmpty
+              ? null
+              : IconButton(
+                  onPressed: () {
+                    controller.clear();
+                    onChanged('');
+                  },
+                  icon: const Icon(Icons.close, color: ConfUI.muted),
+                ),
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+        ),
+      ),
+    );
+  }
+}
+
+String _cleanText(String value) {
+  return value
+      .replaceAll(RegExp(r'\s*\(demo\)\s*', caseSensitive: false), ' ')
+      .replaceAll(RegExp(r'\bfyp demo\b', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\bdemo\b', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 }

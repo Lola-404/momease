@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// ============================================================================
 /// MomEase Global UI Styles
@@ -446,6 +446,51 @@ class AppStyles {
         borderRadius: BorderRadius.circular(primaryButtonRadius),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 20),
+    );
+  }
+
+  // ==========================================================================
+  // REUSABLE PRIMARY ACTION BUTTON
+  // ==========================================================================
+
+  /// Shared MomEase pink-gradient action button.
+  ///
+  /// The caller owns validation, logging, navigation and async work.
+  /// Set [isLoading] while awaiting an operation to prevent repeated taps.
+  /// For destructive actions (e.g. Delete Account), use a separate red style.
+  static Widget primaryActionButton({
+    required String label,
+    required VoidCallback? onPressed,
+    bool isLoading = false,
+    double? width,
+  }) {
+    final bool enabled = onPressed != null && !isLoading;
+
+    return SizedBox(
+      width: width ?? double.infinity,
+      height: primaryButtonHeight,
+      child: DecoratedBox(
+        decoration: enabled
+            ? primaryButtonDecoration()
+            : BoxDecoration(
+                color: hintGrey,
+                borderRadius: BorderRadius.circular(primaryButtonRadius),
+              ),
+        child: ElevatedButton(
+          onPressed: enabled ? onPressed : null,
+          style: primaryButtonStyle(),
+          child: isLoading
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                )
+              : Text(label, style: primaryButtonText),
+        ),
+      ),
     );
   }
 

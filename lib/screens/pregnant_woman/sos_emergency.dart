@@ -1,7 +1,6 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../services/emergency_service.dart';
-import '../../services/hospital_service.dart';
 import '../../services/location_service.dart';
 import '../../widgets/sos_status_dialog.dart';
 
@@ -32,10 +31,8 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
   // ============================================================
   LocationDetails? _location;
   bool _isLoadingLocation = false;
-  bool _isSearchingHospital = false;
   bool _isTriggeringSos = false;
   String? _locationError;
-  String? _hospitalError;
   String _confirmedHouseNumber = '';
   String _confirmedExtraDetails = '';
   // ============================================================
@@ -54,6 +51,7 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
   @override
   void initState() {
     super.initState();
+    _contactsFuture = _emergencyService.contacts();
     debugPrint('[SosEmergencyScreen] Screen initialized');
     _breathingController = AnimationController(
       vsync: this,
@@ -110,78 +108,6 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
         _locationError = 'Unable to retrieve your location.';
       });
       debugPrint('[SosEmergencyScreen] Unexpected location error: $error');
-    }
-  }
-
-  // ============================================================
-  // HOSPITAL SEARCH
-  // ============================================================
-  Future<void> _findNearestHospital() async {
-    if (_isSearchingHospital) return;
-    final location = _location;
-    if (location == null) {
-      _showMessage(
-        'Location is unavailable. Please enable GPS '
-        'or call 999 directly.',
-        isError: true,
-      );
-      return;
-    }
-    setState(() {
-      _isSearchingHospital = true;
-      _hospitalError = null;
-    });
-    debugPrint('[SosEmergencyScreen] Searching nearby hospitals');
-    try {
-      final result = await _emergencyService.findNearbyHospitals(
-        latitude: location.latitude,
-        longitude: location.longitude,
-      );
-      if (!mounted) return;
-      final hospital = result.recommendedHospital;
-      setState(() {
-        _isSearchingHospital = false;
-      });
-      if (hospital == null) {
-        _showMessage(
-          'No nearby hospital with a listed phone number '
-          'was found. For emergencies, call 999.',
-          isError: true,
-        );
-        return;
-      }
-      _showHospitalDialog(hospital);
-    } on HospitalServiceException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _isSearchingHospital = false;
-        _hospitalError = error.message;
-      });
-      _showMessage(error.message, isError: true);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _isSearchingHospital = false;
-        _hospitalError = 'Hospital search is unavailable.';
-      });
-      debugPrint('[SosEmergencyScreen] Hospital search error: $error');
-      _showMessage(
-        'Hospital search is unavailable. '
-        'For emergencies, call 999.',
-        isError: true,
-      );
-    }
-  }
-
-  Future<void> _callHospital(NearbyHospital hospital) async {
-    try {
-      await _emergencyService.callHospital(hospital);
-    } on HospitalServiceException catch (error) {
-      if (!mounted) return;
-      _showMessage(error.message, isError: true);
-    } catch (error) {
-      if (!mounted) return;
-      _showMessage('Unable to open the phone dialer.', isError: true);
     }
   }
 
@@ -259,9 +185,9 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
     setState(() {
       _isTriggeringSos = true;
     });
-    debugPrint('[SosEmergencyScreen] SOS simulation triggered');
+    debugPrint('[SosEmergencyScreen] SOS triggered');
     try {
-      final result = await _emergencyService.triggerSos();
+      final result = await _emergencyService.triggerSos(address: _location?.manualAddress);
       if (!mounted) return;
       setState(() {
         _isTriggeringSos = false;
@@ -304,123 +230,17 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
   }
 
   // ============================================================
-  // HOSPITAL DIALOG
-  // ============================================================
-  void _showHospitalDialog(NearbyHospital hospital) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-          ),
-          title: const Text(
-            'Nearby Hospital',
-            style: TextStyle(
-              color: _navy,
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                hospital.name,
-                style: const TextStyle(
-                  color: _navy,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 10),
-              _dialogInfoRow(
-                Icons.location_on_outlined,
-                'Distance: ${hospital.distanceText}',
-              ),
-              const SizedBox(height: 8),
-              _dialogInfoRow(
-                Icons.phone_outlined,
-                hospital.phoneNumber ?? 'Number unavailable',
-              ),
-              const SizedBox(height: 8),
-              _dialogInfoRow(
-                Icons.local_hospital_outlined,
-                hospital.emergencyStatusText,
-              ),
-              if (hospital.address != null) ...[
-                const SizedBox(height: 8),
-                _dialogInfoRow(Icons.place_outlined, hospital.address!),
-              ],
-              const SizedBox(height: 14),
-              const Text(
-                'Hospital information is based on '
-                'OpenStreetMap community data. '
-                'Emergency services are not guaranteed.',
-                style: TextStyle(color: _grey, fontSize: 12, height: 1.4),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel', style: TextStyle(color: _grey)),
-            ),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                _callHospital(hospital);
-              },
-              icon: const Icon(Icons.phone, size: 17),
-              label: const Text('Call Hospital'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _pink,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _dialogInfoRow(IconData icon, String value) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: _pink, size: 17),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(color: _navy, fontSize: 13, height: 1.4),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ============================================================
   // SOS RESULT DIALOG
   // ============================================================
   void _showSosResultDialog(SosResult result) {
-    // A demo result must never be described as a real sent alert.
-    // Until a verified notification response is available, only
-    // simulation and failure are supported by this screen.
-    final status = result.isSimulated
-        ? SosDialogStatus.simulation
-        : SosDialogStatus.failed;
+    final status = result.isSuccessful ? SosDialogStatus.success : SosDialogStatus.failed;
     debugPrint('[SosEmergencyScreen] SOS dialog: ${status.name}');
     SosStatusDialog.show(
       context,
       status: status,
       message: result.message,
+      alertId: result.alertId,
+      locationUnavailable: result.location == null,
       onCallEmergency: _callEmergencyServices,
     );
   }
@@ -574,7 +394,7 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
         const SizedBox(height: 4),
         Text(
           _isTriggeringSos
-              ? 'Processing SOS simulation...'
+              ? 'Sending SOS...'
               : 'Hold to activate SOS',
           style: const TextStyle(
             color: _red,
@@ -1020,8 +840,17 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
   // ============================================================
   // CAREGIVER CARD
   // ============================================================
-  Widget _buildCaregiverCard() {
-    final caregiver = _emergencyService.demoCaregiver;
+  Widget _buildCaregiverCard() => FutureBuilder<List<EmergencyCaregiver>>(
+    future: _contactsFuture,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return TextButton(onPressed: () => setState(() { _contactsFuture = _emergencyService.contacts(); }), child: const Text('Retry loading caregivers'));
+      if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+      final contacts = snapshot.data!;
+      if (contacts.isEmpty) return const Text('No active linked caregivers. Call 999 if urgent.');
+      return Column(children: contacts.map(_caregiverCard).toList());
+    });
+  late Future<List<EmergencyCaregiver>> _contactsFuture;
+  Widget _caregiverCard(EmergencyCaregiver caregiver) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1057,7 +886,7 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
                 ),
                 const SizedBox(height: 3),
                 const Text(
-                  'Demo caregiver · Not notified',
+                  'Linked caregiver',
                   style: TextStyle(color: _grey, fontSize: 11),
                 ),
               ],
@@ -1066,10 +895,16 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
           const SizedBox(width: 6),
           IconButton(
             tooltip: 'Call caregiver',
-            onPressed: () => _showMessage(
-              'Caregiver phone number is not linked yet.',
-              isError: true,
-            ),
+            onPressed: () async {
+              String phone = '';
+              try {
+                final latest = await _emergencyService.contacts();
+                for (final c in latest) { if (c.userId == caregiver.userId) { phone = c.phoneNumber?.trim() ?? ''; break; } }
+              } catch (_) { _showMessage('Unable to verify caregiver. Please try again.', isError: true); return; }
+              if (!mounted) return;
+              if (!RegExp(r'^\+?[0-9 ()-]{7,20}$').hasMatch(phone)) { _showMessage('Caregiver phone number is unavailable.', isError: true); return; }
+              try { await _emergencyService.callPhoneNumber(phone); } catch (_) { _showMessage('Unable to open dialer.', isError: true); }
+            },
             style: IconButton.styleFrom(backgroundColor: _lightPink),
             icon: const Icon(Icons.phone_rounded, color: _pink, size: 20),
           ),
@@ -1097,30 +932,12 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen>
           ),
         ),
         _buildEmergencyActionTile(
-          title: _isSearchingHospital
-              ? 'Finding Hospital...'
-              : 'Nearest Hospital',
-          imagePath: 'assets/images/icons/hospital.png',
-          accent: const Color(0xFFF0444A),
-          borderColor: const Color(0xFFFADBDD),
-          onTap: _isSearchingHospital ? null : _findNearestHospital,
-          isLoading: _isSearchingHospital,
-        ),
-        const SizedBox(height: 12),
-        _buildEmergencyActionTile(
           title: 'Emergency (999)',
           imagePath: 'assets/images/icons/emergency.png',
           accent: const Color(0xFF9336ED),
           borderColor: const Color(0xFFE9DDFB),
           onTap: _callEmergencyServices,
         ),
-        if (_hospitalError != null) ...[
-          const SizedBox(height: 10),
-          Text(
-            _hospitalError!,
-            style: const TextStyle(color: _red, fontSize: 12),
-          ),
-        ],
       ],
     );
   }

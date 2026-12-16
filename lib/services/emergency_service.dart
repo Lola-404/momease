@@ -1,3 +1,6 @@
+import 'dart:math';
+import 'package:geolocator/geolocator.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -13,6 +16,7 @@ class SosResult {
   final String message;
   final DateTime triggeredAt;
   final LocationDetails? location;
+  final String? alertId;
 
   /// Indicates whether a real caregiver notification
   /// has been successfully delivered or accepted by
@@ -27,6 +31,7 @@ class SosResult {
     required this.message,
     required this.triggeredAt,
     this.location,
+    this.alertId,
     this.notificationSent = false,
     this.isSimulation = false,
   });
@@ -45,6 +50,7 @@ class SosResult {
       'message': message,
       'triggered_at': triggeredAt.toUtc().toIso8601String(),
       'location': location?.toJson(),
+      'alert_id': alertId,
       'notification_sent': notificationSent,
       'is_simulation': isSimulation,
     };
@@ -61,11 +67,13 @@ class EmergencyCaregiver {
   final String name;
   final String relationship;
   final String? phoneNumber;
+  final String? userId;
 
   const EmergencyCaregiver({
     required this.name,
     required this.relationship,
     this.phoneNumber,
+    this.userId,
   });
 
   String get displayName {
@@ -115,7 +123,7 @@ class EmergencyService {
   EmergencyService({
     LocationService? locationService,
     HospitalService? hospitalService,
-    this.simulationMode = true,
+    this.simulationMode = false,
   }) : _locationService = locationService ?? LocationService(),
        _hospitalService = hospitalService ?? HospitalService(),
        _ownsLocationService = locationService == null,
@@ -124,106 +132,51 @@ class EmergencyService {
   /// Returns whether an SOS request is in progress.
   bool get isProcessingSos => _isProcessingSos;
 
-  /// Temporary caregiver information for UI testing.
-  ///
-  /// Replace this with verified Supabase relationship
-  /// data before implementing real notifications.
-  EmergencyCaregiver get demoCaregiver {
-    return const EmergencyCaregiver(name: 'David Tan', relationship: 'Husband');
+  Future<List<EmergencyCaregiver>> contacts() async {
+    final client = Supabase.instance.client;
+    final rows = List<Map<String, dynamic>>.from(await client.rpc('get_sos_caregivers'));
+    final order = (client.auth.currentUser?.userMetadata?['caregiver_display_order'] as List?) ?? [];
+    int rank(dynamic id) { final i = order.indexOf(id); return i < 0 ? 999 : i; }
+    rows.sort((a,b) => rank(a['caregiver_user_id']).compareTo(rank(b['caregiver_user_id'])) != 0 ? rank(a['caregiver_user_id']).compareTo(rank(b['caregiver_user_id'])) : (a['priority_order'] as num).compareTo(b['priority_order'] as num));
+    return rows.map((r) => EmergencyCaregiver(userId: r['caregiver_user_id']?.toString(), name: r['full_name']?.toString() ?? 'Caregiver', relationship: r['relationship']?.toString() ?? '', phoneNumber: r['phone_number']?.toString())).toList();
+  }
+  Future<SosResult> triggerSos({String? address}) async {
+    if (_isProcessingSos) throw const EmergencyServiceException('SOS already in progress.');
+    _isProcessingSos = true;
+    final now = DateTime.now();
+    LocationDetails? location;
+    try {
+      try {
+        location = await _locationService.refreshLocation().timeout(const Duration(seconds: 12));
+      } catch (error) {
+        debugPrint('[SOS] event=gps_unavailable type=${error.runtimeType}');
+      }
+      final session = Supabase.instance.client.auth.currentSession;
+      debugPrint('[SOS] event=submit_start session_present=${session != null} session_expired=${session?.isExpired}');
+      final random = Random.secure();
+      final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+      bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+      final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      final requestId = '${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20)}';
+      final response = await Supabase.instance.client.functions.invoke('send-sos', body: {'request_id':requestId,'latitude':location?.latitude,'longitude':location?.longitude,'location':address ?? location?.formattedAddress});
+      debugPrint('[SOS] event=submit_response http_status=${response.status}');
+      final data = response.data as Map;
+      debugPrint('[SOS] event=submit_result status=${data['status']} success=${data['success']} saved=${data['notification_saved']} caregivers=${data['notified_caregivers']}');
+      final accepted = (data['notified_caregivers'] as num?)?.toInt() ?? 0;
+      return SosResult(status: accepted > 0 ? SosStatus.alertSent : SosStatus.failed, message: accepted > 0 ? 'SOS saved. Push accepted for $accepted caregiver(s). Receipt is not confirmed.${location == null ? " GPS unavailable." : ""}' : (data['notification_saved'] == true ? 'SOS saved, but no push was confirmed. Call your caregiver or 999.' : 'SOS push could not be confirmed. Call your caregiver or 999.'), triggeredAt:now, location:location, alertId:data['alert_id']?.toString(), notificationSent:accepted > 0);
+    } on FunctionException catch (error) {
+      debugPrint('[SOS] event=function_error http_status=${error.status}');
+      return SosResult(status:SosStatus.failed,message:'SOS submission could not be confirmed. Call your caregiver or 999.',triggeredAt:now,location:location);
+    } catch (error) {
+      debugPrint('[SOS] event=submit_error type=${error.runtimeType}');
+      return SosResult(status:SosStatus.failed,message:'SOS submission could not be confirmed. Call your caregiver or 999.',triggeredAt:now,location:location); }
+    finally { _isProcessingSos = false; }
   }
 
-  /// Triggers the SOS process.
-  ///
-  /// IMPORTANT:
-  /// This implementation does not send a real
-  /// emergency notification.
-  ///
-  /// In simulation mode, it retrieves location and
-  /// returns a simulated SOS result.
-  ///
-  /// When simulationMode is false, it refuses to
-  /// claim success because the backend notification
-  /// integration has not been implemented yet.
-  Future<SosResult> triggerSos() async {
-    if (_isProcessingSos) {
-      debugPrint('[EmergencyService] Duplicate SOS request blocked');
-
-      throw const EmergencyServiceException(
-        'An SOS request is already in progress.',
-      );
-    }
-
-    _isProcessingSos = true;
-
-    final triggeredAt = DateTime.now();
-
-    debugPrint('[EmergencyService] SOS request started');
-
-    try {
-      LocationDetails? location;
-
-      try {
-        location = await _locationService.getCurrentLocation();
-
-        debugPrint('[EmergencyService] SOS location acquired');
-      } on LocationServiceException catch (error) {
-        debugPrint(
-          '[EmergencyService] Location unavailable: '
-          '${error.message}',
-        );
-      } catch (error) {
-        debugPrint('[EmergencyService] Unexpected location error: $error');
-      }
-
-      if (simulationMode) {
-        debugPrint('[EmergencyService] SOS simulation completed');
-
-        return SosResult(
-          status: SosStatus.simulated,
-          message: location != null
-              ? 'SOS simulation completed. '
-                    'Your location was retrieved successfully. '
-                    'No real emergency alert was sent.'
-              : 'SOS simulation completed without GPS location. '
-                    'No real emergency alert was sent.',
-          triggeredAt: triggeredAt,
-          location: location,
-          notificationSent: false,
-          isSimulation: true,
-        );
-      }
-
-      debugPrint('[EmergencyService] Real SOS backend not configured');
-
-      return SosResult(
-        status: SosStatus.failed,
-        message:
-            'SOS notifications are not configured yet. '
-            'Please call emergency services directly if '
-            'you need immediate assistance.',
-        triggeredAt: triggeredAt,
-        location: location,
-        notificationSent: false,
-        isSimulation: false,
-      );
-    } catch (error) {
-      debugPrint('[EmergencyService] SOS request failed: $error');
-
-      return SosResult(
-        status: SosStatus.failed,
-        message:
-            'Unable to complete the SOS request. '
-            'Please call emergency services directly '
-            'if you need immediate assistance.',
-        triggeredAt: triggeredAt,
-        notificationSent: false,
-        isSimulation: simulationMode,
-      );
-    } finally {
-      _isProcessingSos = false;
-
-      debugPrint('[EmergencyService] SOS request finished');
-    }
+  static Future<List<Map<String, dynamic>>> getResponses(String alertId) async {
+    final rows = await Supabase.instance.client.rpc('get_sos_responses',
+      params: {'p_alert_id': alertId}).timeout(const Duration(seconds: 8));
+    return List<Map<String, dynamic>>.from(rows);
   }
 
   /// Retrieves the current GPS location.
@@ -238,6 +191,55 @@ class EmergencyService {
     debugPrint('[EmergencyService] Refreshing location');
 
     return _locationService.refreshLocation();
+  }
+
+  /// Finds the closest active branch from the Contact Us directory.
+  /// Do not claim a nearest branch when directory coordinates are incomplete.
+  Future<NearbyHospital> findNearestContactBranch() async {
+    final position = await _locationService.getCurrentPosition();
+    final rows = await Supabase.instance.client
+        .from('hospital_branches')
+        .select('id,hospital_name,address,phone_number,latitude,longitude')
+        .eq('is_active', true)
+        .timeout(const Duration(seconds: 10));
+    NearbyHospital? nearest;
+    for (final row in rows) {
+      final lat = (row['latitude'] as num?)?.toDouble();
+      final lon = (row['longitude'] as num?)?.toDouble();
+      if (lat == null || lon == null || !lat.isFinite || !lon.isFinite ||
+          lat.abs() > 90 || lon.abs() > 180 || (lat == 0 && lon == 0)) {
+        throw const HospitalServiceException(
+          'Hospital directory locations are incomplete. For emergencies, call 999.',
+        );
+      }
+      final distance = Geolocator.distanceBetween(
+        position.latitude, position.longitude, lat, lon,
+      );
+      if (nearest == null || distance < nearest.distanceMeters) {
+        nearest = NearbyHospital(
+          id: row['id'].toString(),
+          name: row['hospital_name'].toString(),
+          latitude: lat, longitude: lon, distanceMeters: distance,
+          emergencyStatus: HospitalEmergencyStatus.unknown,
+          phoneNumber: row['phone_number']?.toString().trim(),
+          address: row['address']?.toString(),
+        );
+      }
+    }
+    if (nearest == null) {
+      throw const HospitalServiceException(
+        'No active hospital branches are available. For emergencies, call 999.',
+      );
+    }
+    final phone = nearest.phoneNumber ?? '';
+    if (!RegExp(r'^\+?[0-9 ()-]{7,20}$').hasMatch(phone) ||
+        phone.replaceAll(RegExp(r'\D'), '').length < 7 ||
+        phone.replaceAll(RegExp(r'\D'), '').length > 15) {
+      throw const HospitalServiceException(
+        'Nearest branch has no valid phone number. For emergencies, call 999.',
+      );
+    }
+    return nearest;
   }
 
   /// Finds nearby hospitals.

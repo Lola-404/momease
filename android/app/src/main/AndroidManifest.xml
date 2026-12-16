@@ -1,3 +1,4 @@
+
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- ============================================================= -->
@@ -38,6 +39,35 @@
 
     <uses-permission
         android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- ============================================================= -->
+    <!-- MOMEASE IOT - HEALTH CONNECT PERMISSIONS -->
+    <!-- ============================================================= -->
+    <!--
+        Samsung Galaxy Watch 6
+            -> Samsung Health
+            -> Android Health Connect
+            -> MomEase Flutter App
+
+        MomEase requests read-only access to:
+        1. Heart rate
+        2. Steps
+        3. Sleep sessions
+
+        Permissions must also be granted by the user
+        through Health Connect.
+
+        No health data is written or deleted by MomEase.
+    -->
+
+    <uses-permission
+        android:name="android.permission.health.READ_HEART_RATE" />
+
+    <uses-permission
+        android:name="android.permission.health.READ_STEPS" />
+
+    <uses-permission
+        android:name="android.permission.health.READ_SLEEP" />
 
     <!-- ============================================================= -->
     <!-- MOMEASE APPLICATION -->
@@ -195,6 +225,74 @@
                     android:host="paypal-cancel" />
             </intent-filter>
 
+            <!-- ========================================================= -->
+            <!-- TELECONSULTATION PAYPAL SANDBOX RETURN (V2) -->
+            <!-- ========================================================= -->
+            <!--
+                The tele-paypal Supabase Edge Function redirects the browser to:
+                momease://paypal-return?booking=<id>&flow=return
+                or:
+                momease://paypal-return?booking=<id>&flow=cancel
+
+                This callback is SEPARATE from the existing Premium-package
+                PayPal callbacks (io.momease.app://paypal-success/cancel).
+                Opening the app does not itself confirm payment: the Flutter
+                teleconsultation screen verifies/captures via the backend.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="momease"
+                    android:host="paypal-return" />
+            </intent-filter>
+
+            <!-- ========================================================= -->
+            <!-- LEARN HUB POST DEEP LINKS (CUSTOM SCHEME) -->
+            <!-- ========================================================= -->
+            <!--
+                Opens MomEase for links such as:
+                io.momease.app://learn/0892f538-0529-45a4-b705-649279e2db55
+
+                NOTE: Some external messaging applications do not turn
+                custom-scheme links into tappable links. HTTPS App Links
+                require a real domain and the website assetlinks.json.
+
+                This filter is separate from the existing Login, PayPal,
+                and Health Connect filters to avoid changing their routes.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="io.momease.app"
+                    android:host="learn" />
+            </intent-filter>
+
+            <!-- ========================================================= -->
+            <!-- HEALTH CONNECT PERMISSION USAGE -->
+            <!-- ========================================================= -->
+            <!--
+                Allows Android Health Connect to open
+                MomEase's health permission explanation.
+
+                A matching Flutter route will be implemented
+                in a later step.
+
+                Existing Supabase and PayPal deep links
+                remain unchanged.
+            -->
+
+            <intent-filter>
+                <action
+                    android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+
+                <category
+                    android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
         </activity>
 
         <!-- ========================================================= -->
@@ -251,6 +349,17 @@
             <data
                 android:scheme="tel" />
         </intent>
+
+        <!-- ========================================================= -->
+        <!-- HEALTH CONNECT PACKAGE VISIBILITY -->
+        <!-- ========================================================= -->
+        <!--
+            Allows MomEase to discover the Health Connect
+            provider on supported Android devices.
+        -->
+
+        <package
+            android:name="com.google.android.apps.healthdata" />
 
     </queries>
 

@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../utils/app_styles.dart';
 import '../terms_privacy_screen.dart';
+import '../auth/login_screen.dart';
 
 class ProviderProfileScreen extends StatefulWidget {
   const ProviderProfileScreen({super.key});
@@ -22,7 +23,9 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
 
   bool _loading = true;
   bool _saving = false;
+  bool _editOpen = false;
   bool _uploadingAvatar = false;
+  bool _uploadingCover = false;
   bool _signingOut = false;
 
   String? _error;
@@ -50,6 +53,8 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
   String _str(dynamic value) => (value ?? '').toString();
 
   String get _displayName {
+    final centreName = _str(_centre?['centre_name']).trim();
+    if (centreName.isNotEmpty) return centreName;
     final name = _str(_account?['full_name']).trim();
     if (name.isNotEmpty) return name;
     return _str(_account?['email']);
@@ -119,7 +124,7 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
       try {
         centre = await _db
             .from('confinement_centres')
-            .select('centre_id,centre_name,address,phone_number,description')
+            .select('centre_id,centre_name,address,phone_number,description,cover_url')
             .eq('provider_user_id', user.id)
             .order('centre_id')
             .limit(1)
@@ -182,15 +187,14 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
   }
 
   Future<void> _editProfile() async {
-    if (_saving || _account == null) return;
+    if (_saving || _editOpen || _account == null) return;
+    if (_centre == null) {
+      _message('Centre information is unavailable. Please reload your profile.');
+      return;
+    }
+    _editOpen = true;
 
     final formKey = GlobalKey<FormState>();
-
-    final nameController = TextEditingController(text: _displayName);
-
-    final phoneController = TextEditingController(
-      text: _str(_account?['phone_number']),
-    );
 
     final centreNameController = TextEditingController(
       text: _str(_centre?['centre_name']),
@@ -210,11 +214,15 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
 
     debugPrint('[PROVIDER.PROFILE][EDIT] Form opened');
 
-    final result = await showModalBottomSheet<Map<String, String>>(
+    ModalRoute<dynamic>? sheetRoute;
+    Map<String, String>? result;
+    try {
+    result = await showModalBottomSheet<Map<String, String>>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
+        sheetRoute = ModalRoute.of(sheetContext);
         return Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
@@ -266,37 +274,7 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
 
                       const SizedBox(height: 20),
 
-                      _formField(
-                        controller: nameController,
-                        label: 'Display Name',
-                        validator: (value) {
-                          final text = (value ?? '').trim();
-
-                          if (text.length < 2) {
-                            return 'Enter at least 2 characters.';
-                          }
-                          if (text.length > 80) {
-                            return 'Maximum 80 characters.';
-                          }
-
-                          return null;
-                        },
-                      ),
-
-                      const SizedBox(height: 14),
-
-                      _formField(
-                        controller: phoneController,
-                        label: 'Account Phone Number',
-                        keyboardType: TextInputType.phone,
-                        validator: _phoneValidator,
-                      ),
-
                       if (_centre != null) ...[
-                        const SizedBox(height: 20),
-                        const Divider(),
-                        const SizedBox(height: 10),
-
                         const Text(
                           'Confinement Centre Details',
                           style: TextStyle(
@@ -313,9 +291,9 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
                           label: 'Centre Name',
                           validator: (value) {
                             final text = (value ?? '').trim();
-                            return text.length < 2
-                                ? 'Centre name is required.'
-                                : null;
+                            if (text.length < 2) return 'Centre name is required.';
+                            if (text.length > 80) return 'Maximum 80 characters.';
+                            return null;
                           },
                         ),
 
@@ -383,8 +361,7 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
                                 }
 
                                 Navigator.pop(sheetContext, {
-                                  'name': nameController.text.trim(),
-                                  'phone': phoneController.text.trim(),
+                                  'name': centreNameController.text.trim(),
                                   'centreName': centreNameController.text
                                       .trim(),
                                   'centrePhone': centrePhoneController.text
@@ -409,16 +386,19 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
       },
     );
 
-    // TextEditingControllers belong to this modal.
-    // Dispose after the modal route finishes.
-    nameController.dispose();
-    phoneController.dispose();
-    centreNameController.dispose();
-    centrePhoneController.dispose();
-    addressController.dispose();
-    descriptionController.dispose();
+    // A popped route remains mounted during its reverse animation.
+    // Wait until its overlay is removed before disposing form controllers.
+    await sheetRoute?.completed;
+    } finally {
+      centreNameController.dispose();
+      centrePhoneController.dispose();
+      addressController.dispose();
+      descriptionController.dispose();
+      _editOpen = false;
+    }
 
-    if (result == null || !mounted) return;
+    final changes = result;
+    if (changes == null || !mounted) return;
 
     setState(() => _saving = true);
 
@@ -434,8 +414,7 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
       final accountResult = await _db
           .from('user_accounts')
           .update({
-            'full_name': result['name'],
-            'phone_number': _optional(result['phone']),
+            'full_name': changes['name'],
           })
           .eq('user_id', user.id)
           .select('user_id')
@@ -451,10 +430,10 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
         final centreResult = await _db
             .from('confinement_centres')
             .update({
-              'centre_name': result['centreName'],
-              'phone_number': result['centrePhone'],
-              'address': result['address'],
-              'description': _optional(result['description']),
+              'centre_name': changes['centreName'],
+              'phone_number': changes['centrePhone'],
+              'address': changes['address'],
+              'description': _optional(changes['description']),
             })
             .eq('centre_id', centreId)
             .eq('provider_user_id', user.id)
@@ -610,6 +589,40 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
     }
   }
 
+  Future<void> _changeCentreCover() async {
+    if (_uploadingCover || _centre == null || _saving) return;
+    final user = _db.auth.currentUser;
+    final centreId = _centre?['centre_id'];
+    if (user == null || centreId == null) return;
+    setState(() => _uploadingCover = true);
+    try {
+      final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1800);
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      final file = picked.name.toLowerCase();
+      final extension = file.endsWith('.png') ? 'png' : file.endsWith('.webp') ? 'webp' : (file.endsWith('.jpg') || file.endsWith('.jpeg')) ? 'jpg' : '';
+      if (extension.isEmpty || bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+        _message('Choose a JPG, PNG or WEBP photo up to 5 MB.');
+        return;
+      }
+      final mime = extension == 'png' ? 'image/png' : extension == 'webp' ? 'image/webp' : 'image/jpeg';
+      final storage = _db.storage.from('confinement-covers');
+      final key = '$centreId/${user.id}/cover_${DateTime.now().microsecondsSinceEpoch}.$extension';
+      await storage.uploadBinary(key, bytes, fileOptions: FileOptions(upsert: false, contentType: mime));
+      final saved = await _db.from('confinement_centres').update({'cover_url': storage.getPublicUrl(key)}).eq('centre_id', centreId).eq('provider_user_id', user.id).select('centre_id').maybeSingle();
+      if (saved == null) throw StateError('Cover update failed');
+      if (!mounted) return;
+      debugPrint('[PROVIDER.PROFILE] event=centre_cover_saved');
+      _message('Centre cover updated.');
+      await _loadProfile();
+    } catch (error) {
+      debugPrint('[PROVIDER.PROFILE] event=centre_cover_failed type=${error.runtimeType}');
+      _message('Unable to upload the centre cover.');
+    } finally {
+      if (mounted) setState(() => _uploadingCover = false);
+    }
+  }
+
   Future<void> _logout() async {
     if (_signingOut) return;
 
@@ -645,7 +658,10 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
 
       if (!mounted) return;
 
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
     } catch (error) {
       debugPrint(
         '[PROVIDER.PROFILE][AUTH] Logout failed: ${error.runtimeType}',
@@ -728,6 +744,15 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen>
               subtitle: 'Update account and centre details',
               onTap: _saving ? null : _editProfile,
             ),
+            if (_centre != null) ...[
+              _divider(),
+              _settingTile(
+                icon: Icons.image_outlined,
+                title: 'Centre cover photo',
+                subtitle: _uploadingCover ? 'Uploading...' : 'Upload a public centre photo for customers',
+                onTap: _uploadingCover || _saving ? null : _changeCentreCover,
+              ),
+            ],
             _divider(),
             _settingTile(
               icon: Icons.notifications_none_rounded,

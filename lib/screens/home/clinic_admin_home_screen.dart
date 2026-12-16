@@ -1,10 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../widgets/clinic_admin_bottom_nav.dart';
 import '../admin/partnership_application_detail_screen.dart';
 import '../admin/partnership_applications_screen.dart';
 import '../auth/login_screen.dart';
+import '../doctor/doctor_screen.dart';
+import '../admin/admin_users_screen.dart';
+import '../admin/doctor_schedule_screen.dart';
+import '../admin/admin_reporting_screen.dart';
 
 class ClinicAdminHomeScreen extends StatefulWidget {
   const ClinicAdminHomeScreen({super.key});
@@ -20,6 +24,8 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
   String? _errorMessage;
 
   List<Map<String, dynamic>> _applications = <Map<String, dynamic>>[];
+  int? _pregnantCount;
+  int? _doctorCount;
 
   static const Color _darkPink = Color(0xFFD91C78);
   static const Color _titleColor = Color(0xFF171717);
@@ -60,11 +66,27 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
           .map((dynamic item) => Map<String, dynamic>.from(item as Map))
           .toList();
 
+      // Counts are fetched separately so a permissions failure does not
+      // prevent the partnership dashboard from loading.
+      int? pregnantCount;
+      int? doctorCount;
+      try {
+        final counts = await Future.wait([
+          _supabase.from('user_accounts').count(CountOption.exact).eq('role', 'pregnant_woman'),
+          _supabase.from('user_accounts').count(CountOption.exact).eq('role', 'doctor'),
+        ]);
+        pregnantCount = counts[0];
+        doctorCount = counts[1];
+      } catch (error) {
+        debugPrint('[ClinicAdminHomeScreen] event=user_counts_failed type=${error.runtimeType}');
+      }
       if (!mounted) {
         return;
       }
 
       setState(() {
+        _pregnantCount = pregnantCount;
+        _doctorCount = doctorCount;
         _applications = applications;
         _isLoading = false;
         _errorMessage = null;
@@ -161,6 +183,24 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
         });
   }
 
+  void _openDoctorManagement() {
+    debugPrint('[ClinicAdminHomeScreen] Opening Doctor Management screen.');
+
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (BuildContext context) => const ClinicAdminDoctorScreen(),
+          ),
+        )
+        .then((_) {
+          if (!mounted) return;
+          debugPrint(
+            '[ClinicAdminHomeScreen] Returned from Doctor Management screen.',
+          );
+          _loadDashboard(showLoading: false);
+        });
+  }
+
   void _openApplicationDetail(Map<String, dynamic> application) {
     debugPrint(
       '[ClinicAdminHomeScreen] '
@@ -193,19 +233,16 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
   }
 
   void _onUsersSelected() {
-    debugPrint(
-      '[ClinicAdminHomeScreen] '
-      'Users navigation selected. '
-      'Screen not connected yet.',
-    );
+    debugPrint('[ClinicAdminHomeScreen] event=users_opened');
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AdminUsersScreen()),
+    ).then((_) {
+      if (mounted) _loadDashboard(showLoading: false);
+    });
   }
 
   void _onServicesSelected() {
-    debugPrint(
-      '[ClinicAdminHomeScreen] '
-      'Services navigation selected. '
-      'Screen not connected yet.',
-    );
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AdminScheduleServicesScreen()));
   }
 
   void _onHomeSelected() {
@@ -217,11 +254,9 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
   }
 
   void _onReportsSelected() {
-    debugPrint(
-      '[ClinicAdminHomeScreen] '
-      'Reports navigation selected. '
-      'Screen not connected yet.',
-    );
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => const AdminReportingScreen(),
+    ));
   }
 
   Future<void> _logout() async {
@@ -423,7 +458,6 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
                       SizedBox(height: compactHeight ? 11.0 : 14.0),
 
                       _buildSystemOverview(),
-
                       SizedBox(height: overviewToRecentGap),
 
                       _buildRecentActivitiesHeader(),
@@ -612,7 +646,7 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
               width: cardWidth,
               child: _buildOverviewCard(
                 title: 'Pregnant Women',
-                value: '—',
+                value: _pregnantCount?.toString() ?? '—',
                 icon: Icons.pregnant_woman_rounded,
                 iconColor: const Color(0xFFD86BA5),
                 background: const Color(0xFFF8E7F1),
@@ -623,10 +657,12 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
               width: cardWidth,
               child: _buildOverviewCard(
                 title: 'Doctors',
-                value: '—',
+                value: _doctorCount?.toString() ?? '—',
                 icon: Icons.medical_services_outlined,
                 iconColor: const Color(0xFF9569C9),
                 background: const Color(0xFFF0E7F8),
+                onTap: () => _openDoctorManagement(),
+                onAdd: () => _openDoctorManagement(),
               ),
             ),
 
@@ -705,6 +741,7 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
     required Color background,
     Color valueColor = _sectionColor,
     VoidCallback? onTap,
+    VoidCallback? onAdd,
   }) {
     return Material(
       color: Colors.transparent,
@@ -773,6 +810,22 @@ class _ClinicAdminHomeScreenState extends State<ClinicAdminHomeScreen> {
                   ),
                 ],
               ),
+              if (onAdd != null)
+                Positioned(
+                  right: -8,
+                  bottom: -8,
+                  child: Material(
+                    color: Colors.transparent,
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      tooltip: 'Manage Doctors',
+                      onPressed: onAdd,
+                      icon: Container(width: 19, height: 19, decoration: BoxDecoration(color: background, shape: BoxShape.circle), alignment: Alignment.center, child: Icon(Icons.add_rounded, color: iconColor, size: 13)),
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      padding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

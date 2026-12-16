@@ -1,7 +1,9 @@
+import 'dart:async';
+import '../services/emergency_service.dart';
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 // ============================================================
@@ -21,6 +23,8 @@ enum SosDialogStatus {
 class SosStatusDialog extends StatefulWidget {
   final SosDialogStatus status;
   final String? message;
+  final String? alertId;
+  final bool locationUnavailable;
   final VoidCallback? onDone;
   final Future<void> Function()? onCallEmergency;
 
@@ -28,6 +32,8 @@ class SosStatusDialog extends StatefulWidget {
     super.key,
     required this.status,
     this.message,
+    this.alertId,
+    this.locationUnavailable = false,
     this.onDone,
     this.onCallEmergency,
   });
@@ -41,6 +47,8 @@ class SosStatusDialog extends StatefulWidget {
     BuildContext context, {
     required SosDialogStatus status,
     String? message,
+    String? alertId,
+    bool locationUnavailable = false,
     VoidCallback? onDone,
     Future<void> Function()? onCallEmergency,
   }) {
@@ -54,6 +62,8 @@ class SosStatusDialog extends StatefulWidget {
       builder: (_) => SosStatusDialog(
         status: status,
         message: message,
+        alertId: alertId,
+        locationUnavailable: locationUnavailable,
         onDone: onDone,
         onCallEmergency: onCallEmergency,
       ),
@@ -91,6 +101,51 @@ class _SosStatusDialogState extends State<SosStatusDialog>
   late final Animation<double> _sparkleProgress;
 
   bool _isOpeningDialer = false;
+  Timer? _responseTimer;
+  bool _fetchingResponses = false;
+  bool _responseError = false;
+  List<Map<String, dynamic>>? _responses;
+
+  Future<void> _refreshResponses() async {
+    if (!mounted || _fetchingResponses || widget.alertId == null) return;
+    _fetchingResponses = true;
+    try {
+      final rows = await EmergencyService.getResponses(widget.alertId!);
+      if (mounted) setState(() { _responses = rows; _responseError = false; });
+    } catch (error) {
+      debugPrint('[SOS] event=response_load_failed type=${error.runtimeType}');
+      if (mounted) setState(() => _responseError = true);
+    } finally { _fetchingResponses = false; }
+  }
+
+  Widget _buildResponses() {
+    final rows = _responses;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: _lightPink, borderRadius: BorderRadius.circular(14)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Caregiver Response', style: TextStyle(color: _navy, fontWeight: FontWeight.w800)),
+        if (_responseError) const Text('Updating response…'),
+        if (rows == null && !_responseError) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
+        if (rows != null && rows.isEmpty) const Text('No linked caregiver available.'),
+        ...?rows?.map((row) {
+          final status = row['response_status'];
+          final label = switch (status) {
+            'acknowledged' => 'Acknowledged',
+            'no_response' => 'No response',
+            'unavailable' => 'Unavailable',
+            'resolved' => 'Resolved',
+            _ => 'Awaiting response',
+          };
+          return Padding(padding: const EdgeInsets.only(top: 9), child: Row(children: [
+            Expanded(child: Text(row['full_name']?.toString() ?? 'Caregiver')),
+            Flexible(child: Text(label, textAlign: TextAlign.end, style: TextStyle(color: status == 'acknowledged' ? Colors.green.shade800 : _grey, fontWeight: FontWeight.w600))),
+          ]));
+        }),
+      ]),
+    );
+  }
 
   bool get _isSuccess =>
       widget.status == SosDialogStatus.success;
@@ -104,6 +159,10 @@ class _SosStatusDialogState extends State<SosStatusDialog>
   @override
   void initState() {
     super.initState();
+    if (widget.alertId != null) {
+      unawaited(_refreshResponses());
+      _responseTimer = Timer.periodic(const Duration(seconds: 3), (_) => unawaited(_refreshResponses()));
+    }
 
     debugPrint(
       '[SosStatusDialog] Initialized: ${widget.status.name}',
@@ -188,6 +247,7 @@ class _SosStatusDialogState extends State<SosStatusDialog>
   void dispose() {
     debugPrint('[SosStatusDialog] Disposed');
 
+    _responseTimer?.cancel();
     _animationController.dispose();
 
     super.dispose();
@@ -200,34 +260,24 @@ class _SosStatusDialogState extends State<SosStatusDialog>
   String get _title {
     switch (widget.status) {
       case SosDialogStatus.simulation:
-        return 'SOS Demo Completed';
+        return 'SOS Not Submitted';
 
       case SosDialogStatus.success:
-        return 'SOS Alert Sent!';
+        return 'SOS Sent';
 
       case SosDialogStatus.failed:
-        return 'SOS Alert Not Sent';
+        return 'SOS Not Confirmed';
     }
   }
 
   String get _description {
-    if (widget.message != null &&
-        widget.message!.trim().isNotEmpty) {
-      return widget.message!.trim();
-    }
-
     switch (widget.status) {
       case SosDialogStatus.simulation:
-        return 'This was a simulation.\n'
-            'No real alert was sent.';
-
+        return 'No alert was sent.';
       case SosDialogStatus.success:
-        return 'Your SOS notification has been sent.\n'
-            'Your caregiver may not have seen it yet.';
-
+        return 'Waiting for your caregiver to respond.';
       case SosDialogStatus.failed:
-        return 'Your SOS notification could not be sent.\n'
-            'Please seek emergency help.';
+        return 'Please call your caregiver or 999.';
     }
   }
 
@@ -332,7 +382,7 @@ class _SosStatusDialogState extends State<SosStatusDialog>
   Widget _buildAnimatedStatusIcon() {
     return SizedBox(
       width: 148,
-      height: 148,
+      height: 132,
       child: AnimatedBuilder(
         animation: _animationController,
         builder: (context, child) {
@@ -495,7 +545,7 @@ class _SosStatusDialogState extends State<SosStatusDialog>
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Sit somewhere safe if possible.',
+                  'If urgent, call 999 now.',
                   style: TextStyle(
                     color: _grey,
                     fontSize: 12,
@@ -667,8 +717,16 @@ class _SosStatusDialogState extends State<SosStatusDialog>
                 ),
               ),
 
-              const SizedBox(height: 22),
+              if (widget.locationUnavailable) ...[
+                const SizedBox(height: 8),
+                const Text('Location unavailable', style: TextStyle(color: _grey, fontSize: 12)),
+              ],
+              const SizedBox(height: 14),
 
+              if (widget.alertId != null) ...[
+                _buildResponses(),
+                const SizedBox(height: 14),
+              ],
               // Stay calm
               _buildStayCalmCard(),
 

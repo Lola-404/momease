@@ -4,14 +4,20 @@ import '../models/health_record_model.dart';
 import '../services/health_records_service.dart';
 
 class HealthRecordsController extends ChangeNotifier {
-  HealthRecordsController({HealthRecordsService? service})
+  HealthRecordsController({HealthRecordsService? service, this.patientId, this.appointmentId, this.appointmentDate})
     : _service = service ?? HealthRecordsService();
 
   final HealthRecordsService _service;
+  final String? patientId;
+  final int? appointmentId;
+  final DateTime? appointmentDate;
   List<HealthRecord> records = [];
   bool loading = false;
   bool busy = false;
   String? loadError;
+  bool _disposed=false;
+  @override void notifyListeners(){if(!_disposed)super.notifyListeners();}
+  @override void dispose(){_disposed=true;super.dispose();}
 
   void _log(String event) {
     if (kDebugMode) {
@@ -40,9 +46,10 @@ class HealthRecordsController extends ChangeNotifier {
     loadError = null;
     notifyListeners();
     try {
-      records = await _service.list();
+      records = await _service.list(patientId: patientId);
       _log('Records loaded');
     } catch (error) {
+      records = [];
       loadError = 'Unable to load health records. Please retry.';
       _logFailure('Load', error);
     } finally {
@@ -87,6 +94,7 @@ class HealthRecordsController extends ChangeNotifier {
         bytes: bytes,
         notes: notes,
         checkupDate: checkupDate,
+        patientId: patientId, appointmentId: appointmentId,
       );
       _log('Upload completed');
       return null;

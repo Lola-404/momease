@@ -1,5 +1,5 @@
 import '../../controllers/confinement_logger.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../controllers/confinement_controller.dart';
 import 'confinement_ui.dart';
 import 'bookings_screen.dart';

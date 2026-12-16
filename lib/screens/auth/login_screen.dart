@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -13,6 +13,9 @@ import '../home/clinic_admin_home_screen.dart';
 import '../home/provider_home_screen.dart';
 
 import '../home/caregiver_home_screen.dart';
+import '../doctor/doctor_first_login_screen.dart';
+import '../home/doctor_home_screen.dart';
+import '../../services/doctor_service.dart';
 
 import 'forgot_password_screen.dart';
 
@@ -225,6 +228,18 @@ class _LoginScreenState extends State<LoginScreen> {
     Widget destination;
 
     switch (role) {
+      case 'doctor':
+        // The server checks the doctor role and active status.
+        // A temporary password requires a mandatory password change.
+        final bool mustChange = await DoctorService(
+          client: client,
+        ).mustChangePassword();
+        if (!mounted) return;
+        destination = mustChange
+            ? const DoctorFirstLoginScreen()
+            : const DoctorHomeScreen();
+        break;
+
       case 'clinic_admin':
         destination = const ClinicAdminHomeScreen();
 
@@ -241,13 +256,11 @@ class _LoginScreenState extends State<LoginScreen> {
         break;
 
       case 'caregiver':
-      // Email verification AND active invitation link are required.
-      // Do not grant caregiver access based only on user_accounts.status.
+        // Email verification AND active invitation link are required.
+        // Do not grant caregiver access based only on user_accounts.status.
         if (user.emailConfirmedAt == null) {
           await client.auth.signOut();
-          throw StateError(
-            'Please verify your email before logging in.',
-          );
+          throw StateError('Please verify your email before logging in.');
         }
 
         // Use a narrowly scoped, authenticated database check.
@@ -258,15 +271,13 @@ class _LoginScreenState extends State<LoginScreen> {
           'is_my_caregiver_link_active',
         );
         final bool isActiveLink = linkCheck == true;
-        debugPrint(
-          '[LoginScreen] Caregiver link active: $isActiveLink',
-        );
+        debugPrint('[LoginScreen] Caregiver link active: $isActiveLink');
 
         if (!isActiveLink) {
           await client.auth.signOut();
           throw StateError(
             'Your caregiver connection is not active. '
-                'Please check your invitation status with the pregnant woman.',
+            'Please check your invitation status with the pregnant woman.',
           );
         }
 
@@ -289,7 +300,7 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (context) => destination),
 
-          (route) => false,
+      (route) => false,
     );
   }
 
@@ -615,7 +626,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     // ========================================
                                     Row(
                                       mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                          MainAxisAlignment.spaceBetween,
 
                                       children: [
                                         _buildLabel('Password'),
@@ -658,7 +669,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         onPressed: () {
                                           setState(() {
                                             _obscurePassword =
-                                            !_obscurePassword;
+                                                !_obscurePassword;
                                           });
                                         },
 
@@ -718,7 +729,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     return SingleChildScrollView(
                       keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
+                          ScrollViewKeyboardDismissBehavior.onDrag,
 
                       physics: const ClampingScrollPhysics(),
 
@@ -944,16 +955,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
           child: _isLoading
               ? const SizedBox(
-            width: 20,
+                  width: 20,
 
-            height: 20,
+                  height: 20,
 
-            child: CircularProgressIndicator(
-              strokeWidth: 2.2,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
 
-              color: Colors.white,
-            ),
-          )
+                    color: Colors.white,
+                  ),
+                )
               : const Text('Log In', style: AppStyles.primaryButtonText),
         ),
       ),
